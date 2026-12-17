@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArkCCIP · 干员数据集工作流</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#1a2936;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+button,select,input{font:inherit;color:inherit;max-width:100%}button,select,input[type=search],input[type=number],a.btn{border:1px solid #ccd6da;border-radius:7px;background:white;padding:8px 13px;font-weight:550}button,select,a{cursor:pointer}
+button:hover,a.btn:hover{border-color:#088576;color:#086959}button:disabled{opacity:.52;cursor:default}button.go{color:#fff;background:#087766;border-color:#087766}button.go:hover{background:#056252}
+button.reject{color:#aa3e31}a{color:#137766;text-decoration:none}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:1px}h2{font-size:17px}h3{font-size:15px}small,.muted{color:#5d6c78;font-size:13px}strong,code,.score{font-variant-numeric:tabular-nums}code{font-family:Consolas,monospace;overflow-wrap:anywhere}input[type=checkbox]{accent-color:#087766}
+.wrap{max-width:1470px;margin:auto;padding:0 4%}header{background:#142937;color:white;padding:20px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.brand{display:flex;gap:13px;align-items:center}.brand svg{width:36px;color:#6ae2c4}.brand b{font-size:21px;letter-spacing:.3px}.brand span{color:#bccdd7;border-left:1px solid #48606b;padding-left:14px}header select{background:#213d4c;border-color:#42616e;padding:6px 10px}header small{color:#a3decf}
+main{display:grid;grid-template-columns:316px minmax(0,1fr);gap:22px;margin:22px 0}
+.panel,.item{border:1px solid #dce2e4;border-radius:12px;background:white;overflow:hidden}aside{display:flex;flex-direction:column;gap:14px}.pad,.step{padding:17px 18px}.step+.step{border-top:1px solid #e4e9ec}.step p,.pad p{margin:6px 0 11px}.num{font:bold 12px Consolas,monospace;background:#e3f3f0;color:#0a7364;padding:3px 7px;border-radius:5px;margin-right:9px}.step button{padding:6px 11px;margin-top:6px}
+#path{font-size:12px;display:block;background:#f2f5f6;padding:8px;border-radius:6px;margin:8px 0}.plain{border:0;padding:0;color:#0a7364;background:none;font-weight:500}details{margin-top:10px}summary{cursor:pointer;font-size:13px;font-weight:600}.foot{margin-top:9px}input[type=number]{width:68px;padding:5px 8px}.full{width:100%}.stack>*+*{margin-top:12px}
+#strip{background:#e7f3ee;border-radius:9px;padding:11px 15px;margin-bottom:18px;font-size:13px;color:#116452;overflow-wrap:anywhere}#strip.error{background:#ffebe7;color:#99392c}#logs{max-height:185px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:12px}
+#summary{margin:16px 0 10px;display:flex;gap:9px;flex-wrap:wrap}.filter{flex:1;padding:10px 12px;text-align:left;min-width:85px;color:#50616d;border-color:#dce2e4}.filter strong{font-size:23px;display:block;line-height:1.3;color:#142937}.filter.active{border-color:#0c806e;box-shadow:0 0 0 1px #0c806e;background:#f6fffc}.tools{margin:15px 0}#search{min-width:130px;width:215px;font-weight:400}
+#items{display:grid;gap:13px}.item{padding:15px 17px}.label{font-size:12px;border-radius:5px;padding:3px 8px;background:#e8ecef;color:#51616d}.accepted{color:#056351;background:#daf3eb}.review{background:#fef1d8;color:#8b5d11}.rejected{background:#fbe5e0;color:#aa3e31}
+.compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:13px 0}.tile{background:#f4f6f7;min-width:0;border-radius:7px;border:1px solid #e4e8ea;overflow:hidden}.tile img,.missing{width:100%;height:clamp(145px,19vw,280px);object-fit:contain;display:block;background:white;cursor:zoom-in}.missing{display:grid;place-items:center;color:#71818a;cursor:default}.caption{padding:7px 10px;font-size:13px;overflow-wrap:anywhere}
+.name{overflow-wrap:anywhere}.score{font-family:Consolas,monospace;color:#24685f}.detail{color:#5f6f77;font-size:13px;margin:8px 0}.empty{text-align:center;padding:55px 20px}.empty h2{margin:10px 0}.empty p{max-width:480px;margin:auto}.empty svg{width:76px;height:70px;color:#369586}.help{margin:20px auto 0;max-width:480px;text-align:left;background:#f3f6f7;border-radius:8px;padding:12px 17px}.help p{margin:5px auto}.help code{color:#0a7364}
+#next,#prev{padding:4px 10px}.pagination{margin:18px 0}.legend{margin-top:6px}
+dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}dialog::backdrop{background:#061828cf}dialog img{display:block;max-width:90vw;max-height:81vh}dialog button{float:right;margin-top:6px}
+#note{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#192d3b;color:white;box-shadow:0 4px 25px #10293840;padding:13px 18px;border-radius:10px;max-width:90vw;overflow-wrap:anywhere;z-index:4}
+@media(max-width:930px){main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;align-items:start}.wrap{padding:0 3%}.tile img,.missing{height:26vw}}
+@media(max-width:620px){aside{display:flex;align-items:stretch}.item{padding:12px}.compare{gap:5px}.caption{padding:5px;font-size:12px}.filter{min-width:54px;font-size:12px;padding:8px 6px}.filter strong{font-size:18px}.brand span{display:none}.tile img,.missing{height:33vw}#search{width:100%}.tools{gap:6px}}
+#run{font-size:20px;letter-spacing:.8px;padding:11px;margin:12px 0 0;width:100%}
+#statusbox{padding:18px;margin-bottom:14px}progress{width:100%;height:14px;accent-color:#087766;margin-top:10px}
+.opt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.opt input[type=number],.opt select{width:100%;padding:6px}
+#hardware,#modelFiles,#message,.word{overflow-wrap:anywhere}#modelFiles,#hardware{font-size:12px}
+#modelFiles{margin-top:10px}#modelFiles p{border-top:1px solid #e5e9ed;padding:6px 0}
+#hardware{color:#9c531c}#hardware.ok{color:#087766}
+#exit{font-size:12px;background:#213d4c;color:white;border-color:#42616e}
+#queued{font-size:26px;color:#087766}
+@media(max-width:620px){.brand b{font-size:17px}.brand svg{width:26px}header .row{gap:5px}}
+</style></head>
+<body>
+<header><div class="wrap row spread"><div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 14V4h10m14 0h10v10m0 12v10H27m-14 0H3V26"/><path d="m11 20 6 6 13-14"/></svg><b>ArkCCIP</b><span>干员数据集工作流</span></div><div class="row"><small>本地运行</small><select id="model" aria-label="模型"><option value="lite">CCIP 24 · 轻量</option><option value="b36">CCIP B36 · 标准</option></select><button id="exit" data-control="exit">退出服务</button></div></div></header>
+<div class="wrap"><main>
+<aside>
+<div class="panel pad">
+<div class="row spread"><h2>本地工作流</h2><button class="plain" id="reload">刷新目录</button></div>
+<div class="muted" id="dirs"></div>
+<p id="hardware"></p>
+<div class="opt">
+<label>每位生成张数<input type="number" min="1" max="1000" value="1" id="count"></label>
+<label>每张参考图数<input type="number" min="1" max="3" value="1" id="refCount"></label>
+</div>
+<details><summary>生成设置 · 1024 × 1024</summary>
+<div class="opt"><label>采样步数<input type="number" min="1" max="80" value="20" id="steps"></label><label>批次编号<input type="number" min="0" value="42" id="seed"></label></div>
+<select id="device" class="full"><option value="auto">自动选择设备</option><option value="low">低显存 · NVIDIA</option><option value="cpu">CPU</option></select>
+<p class="muted">保持批次编号可续跑。更换编号会生成新任务。Turbo 固定 8 步。</p></details>
+<button id="run" class="go" data-job="workflow">Start</button>
+<p class="muted">自动校准、生成、逐张审核。通过项直接入库，存疑项留待复核。</p>
+</div>
+<div class="panel pad">
+<div class="row spread"><h2>工作目录</h2><button class="plain" id="copy">复制路径</button></div>
+<code id="path"></code>
+<div class="row spread"><code>input/</code><span>按干员名放立绘</span></div>
+<div class="row spread"><code>model/</code><span>Qwen-Image 2.1</span></div>
+<div class="row spread"><code>dataset/</code><span>已通过的训练图片</span></div>
+<details id="weightsPanel"><summary>模型文件与检测状态</summary><div id="modelFiles"></div>
+<span id="weights" class="muted"></span>
+<details id="setup"><summary>下载或校验 CCIP</summary><label><input type="checkbox" id="mirror"> 使用 hf-mirror.com 镜像</label><button class="full" data-job="models">准备 CCIP</button></details></details>
+</div>
+<div class="panel pad">
+<h2>参考库与校准</h2><p id="indexStats"></p><div id="fit" class="muted"></div>
+<a hidden id="report" download="calibration.csv">下载校准明细</a>
+<details id="skip" hidden><summary>跳过的参考图</summary><div id="skipped" class="muted word"></div></details>
+</div>
+</aside>
+<div>
+<div class="panel" id="statusbox">
+<div class="row spread"><div><small>本批已审核</small><div id="queued">0 / 0</div></div>
+<div><small>当前阶段</small><h2 id="stage">待机</h2></div><div><small>已用时间</small><h2 id="elapsed">00:00</h2></div>
+<div class="row"><button id="pause" data-control="pause" disabled>暂停</button><button id="stop" class="reject" data-control="stop" disabled>停止</button></div></div>
+<progress id="progress" max="1" value="0"></progress>
+<div class="row spread"><span id="progressText" class="muted"></span><b id="totalAccepted"></b></div>
+</div>
+<div id="strip"><div id="message" role="status">就绪 · 等待任务</div><details><summary>运行记录</summary><div id="logs"></div><a href="/engine-log" target="_blank">查看本地引擎日志</a></details></div>
+<div class="row spread"><h1>审核队列</h1><div class="row"><a class="btn" id="csv" href="/csv" download="audit.csv">下载 CSV</a><a id="tasks" href="/tasks" download="tasks.jsonl">任务清单</a><a class="btn" href="/labels" download="labels.jsonl" id="download">数据集标注</a></div></div>
+<div id="summary"></div>
+<div class="row spread tools"><input id="search" type="search" placeholder="搜索干员或文件名" aria-label="搜索干员或文件名"><span class="muted" id="rule"></span></div>
+<div class="muted legend">差异越小越相似。领先差值是第二名与第一名的差异之差。点击图片可放大。</div>
+<div id="items" class="foot"></div>
+<div class="row spread pagination" id="pager"><span class="muted" id="range"></span><div class="row"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
+</div>
+</main></div>
+<dialog id="zoom"><img alt="放大预览" id="large"><button onclick="document.querySelector('dialog').close()">关闭</button></dialog>
+<div hidden id="note" role="alert"></div>
+<script>
+const $=s=>document.querySelector(s), key='{{TOKEN}}', labels={all:'全部',review:'待复核',accepted:'通过',rejected:'拒绝',blocked:'已拦截'};
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const num=n=>n==null?'—':n.toFixed(3);
+let stopped=false,data={},offset=0,mode='all',serial=-1,job='',seq=0,toast,timer;
+function note(t){$('#note').textContent=t;$('#note').hidden=false;clearTimeout(toast);toast=setTimeout(()=>$('#note').hidden=true,5500)}
+async function api(path,body){
+ const r=await fetch(path,body?{method:'POST',headers:{'X-Ark-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const d=await r.json();if(!r.ok)throw Error(d.error||'请求失败');return d
+}
+function buttons(){
+ document.querySelectorAll('[data-job],#model,[data-value],#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
+ $('#run').disabled=!!job||!data.ids||!data.ready||!data.local?.ready;
+ $('#pause').disabled=$('#stop').disabled=!job;
+}
+async function refresh(){
+ const model=$('#model').value;
+ const d=await api('/info?model='+model);if(model!==$('#model').value)return;data=d;
+ $('#path').textContent=d.root;$('#dirs').innerHTML='<div class="row spread"><span>立绘 · '+(d.ids||0)+' 位干员</span><b>'+esc(d.inputs.references)+' 张</b></div><div class="row spread"><code>incoming/</code><span>待审 · '+esc(d.inputs.incoming)+'</span></div>';
+ $('#weights').textContent=d.ready?'CCIP 已找到':'请准备 CCIP 权重';if(!d.ready)$('#setup').open=true;
+ $('#hardware').textContent=!d.local.ready?'缺少 '+d.local.missing.join('、'):!d.ids?'请在 input 中放入干员文件夹':!d.ready?'请准备 CCIP':'已检测到本地模型 · '+(d.local.external?'复用已有组件':'使用 model 文件夹');
+ $('#hardware').classList.toggle('ok',d.local.ready&&!!d.ids&&d.ready);
+ $('#weightsPanel').open=!d.local.ready||!d.ready;
+ $('#modelFiles').innerHTML=Object.entries(d.local.files).map(([k,v])=>'<p><b>'+esc(k)+'</b><br>'+esc(v)+'</p>').join('');
+ $('#totalAccepted').textContent='dataset 累计 '+d.accepted_total+' 张';
+ $('#download').hidden=!d.accepted_total;
+ $('#indexStats').textContent=d.stale?'立绘目录已变化，请重新建库':d.gallery+' 位干员 · '+d.refs+' 张有效参考';$('#skip').hidden=!d.skipped.length;$('#skipped').innerHTML='共 '+d.skipped.length+' 张，前 8 条<br>'+d.skipped.slice(0,8).map(r=>esc(r.join(' · '))).join('<br>');
+ const c=d.calibration;$('#fit').innerHTML=c?'<strong>'+esc(c.scheme)+' · '+(c.ready?'自动审核':'默认阈值')+'</strong><br>留出 '+c.leave_out+' 张 · 单组 '+c.single.length+' 位<br>首位命中 '+c.reports[c.scheme].hits+' / '+c.known+' · 模拟库外 '+c.simulated+' 张<details><summary>各方案首位命中与未覆盖角色</summary>'+Object.entries(c.reports).map(([k,r])=>esc(k)+' '+r.hits+'/'+r.total).join('<br>')+'<br>仅一组 · '+esc(c.single.join('、')||'无')+'<br>无有效参考 · '+esc(c.missing.join('、')||'无')+'<br>结果来自校准集，不代表新图准确率。</details>':'参考图不足时使用默认阈值';
+ $('#report').hidden=!c;$('#report').href='/calibration?model='+model;
+ $('#csv').hidden=!d.n;$('#tasks').hidden=!d.tasks;
+ $('#rule').textContent=d.rule?d.runmodel+' · '+d.rule.scheme+' · 距离 ≤ '+num(d.rule.max_distance)+' · 领先 ≥ '+num(d.rule.min_margin):'尚未审核';
+ if(d.runmodel && d.runmodel!==model)$('#rule').textContent+=' · 切回原型号后可导出';
+ filters();buttons();await list()
+}
+function filters(){
+ $('#summary').innerHTML=Object.entries(labels).map(([k,v])=>'<button class="filter '+(mode===k?'active':'')+'" data-filter="'+k+'">'+v+'<strong>'+(k==='all'?data.n:data.counts[k]||0)+'</strong></button>').join('');
+}
+function tile(r,kind,title,caption,batch,ok=true){
+ const src='/thumb?batch='+encodeURIComponent(batch)+'&i='+r.index+'&kind='+kind;
+ return '<div class="tile">'+(ok?'<img loading="lazy" src="'+src+'" alt="'+esc(title)+'">':'<div class="missing">无匹配</div>')+'<div class="caption">'+esc(title)+'<br><b>'+esc(caption)+'</b></div></div>'
+}
+function card(r,batch){
+ const t=r.target,other=r.top.find(x=>x.id!==r.id),status=r.status;
+ let c='<div class="item"><div class="row spread"><b class="name">'+esc(r.path)+'</b><span class="label '+status+'">'+(r.manual?'人工 · ':'')+labels[status]+'</span></div>';
+ c+='<div class="compare">'+tile(r,'query','待审图片',r.id,batch)+tile(r,'target','目标参考 · '+num(t?.score),t?.id||'—',batch,!!t)+tile(r,'other','最接近的其他干员 · '+num(other?.score),other?.id||'—',batch,!!other)+'</div>';
+ if(t)c+='<div class="row"><span class="score">头部 '+num(t.regions.head)+'　半身 '+num(t.regions.upper)+'　全身 '+num(t.regions.full)+'</span><span>领先差值 '+num(r.margin)+'</span></div>';
+ c+='<div class="detail">'+(r.top.length?'首位 '+esc(r.top[0].id)+' · ':'')+esc(r.reasons.join(' / ')||'满足自动通过条件')+'</div>';
+ if(r.request)c+='<div class="detail">期望属性（未核验） · '+esc(Object.values(r.request).join(' / '))+'</div>';
+ if(status!=='blocked')c+='<div class="row" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-value="accepted">确认是 '+esc(r.id)+'</button><button class="reject" data-value="rejected">拒绝</button>'+(r.manual?'<button class="plain" data-value="reset">撤销人工决定</button>':'')+'</div>';
+ return c+'</div>'
+}
+async function list(){
+ const id=++seq;
+ const d=await api('/rows?filter='+mode+'&q='+encodeURIComponent($('#search').value)+'&offset='+offset);
+ if(id!==seq)return;
+ if(!d.rows.length&&offset){offset=0;return list()}
+ $('#items').innerHTML=d.rows.map(r=>card(r,d.batch)).join('')||($('#empty').innerHTML);
+ if(!d.total&&data.n)$('#items').innerHTML='<div class="panel empty">当前筛选没有匹配项</div>';
+ $('#pager').style.display=d.total?'flex':'none';$('#range').textContent=(offset+1)+' – '+(offset+d.rows.length)+' / '+d.total;$('#prev').disabled=!offset;$('#next').disabled=offset+12>=d.total;buttons()
+}
+async function poll(){
+ try{
+ if(stopped)return;
+ const s=await api('/status');job=s.job;
+ if(job)$('#model').value=s.model;
+ $('#pause').dataset.control=s.paused?'resume':'pause';$('#pause').textContent=s.paused?'继续':'暂停';
+ $('#stage').textContent=job?(s.stopping?'正在停止':s.paused?'已请求暂停':s.stage):(s.error?'已中断':s.stopping?'已停止':s.finished?'已完成':'待机');
+ $('#elapsed').textContent=String(Math.floor(s.elapsed/60)).padStart(2,'0')+':'+String(s.elapsed%60).padStart(2,'0');
+ $('#queued').textContent=s.done+' / '+s.count;
+ $('#progress').max=s.total||s.count||1;$('#progress').value=s.finished?$('#progress').max:s.total?s.current:s.done;
+ $('#progressText').textContent=job?(s.total?'当前阶段 '+s.current+' / '+s.total:s.stage):'标准尺寸 1024 × 1024';
+ $('#strip').classList.toggle('error',!!s.error);
+ $('#message').textContent=s.logs.at(-1)||'本地模式 · 参考图和待审图均保存在本机';
+ $('#logs').textContent=s.logs.slice().reverse().join('\n')||'尚无任务';
+ if(serial!==s.serial || (!job && (!data.ids||!data.local?.ready||!data.ready) && Date.now()-(window.lastCheck||0)>4500)){
+   window.lastCheck=Date.now();await refresh();serial=s.serial
+ }buttons()
+ }catch(e){$('#message').textContent='连接中断或读取失败 · '+e.message;$('#strip').classList.add('error')}
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button'),img=e.target.closest('.tile img');
+ try{
+ if(img){$('#large').src=img.src+'&large=1';$('#zoom').showModal();return}
+ if(!b)return;
+ if(b.dataset.control){const c=b.dataset.control;await api('/run',{job:c});if(c==='exit'){stopped=true;document.body.innerHTML='<div class="empty"><h2>本地服务已退出，可以关闭本页。</h2></div>';return}await poll();return}
+ if(b.dataset.filter){mode=b.dataset.filter;offset=0;filters();await list()}
+ if(b.dataset.job||b.dataset.value){
+ const p=b.parentElement;
+ const body={model:$('#model').value,job:b.dataset.job||'decide',count:$('#count').value,refCount:$('#refCount').value,device:$('#device').value,steps:$('#steps').value,seed:$('#seed').value,mirror:$('#mirror').checked,index:p.dataset.i,batch:p.dataset.batch,value:b.dataset.value==='reset'?null:b.dataset.value};
+
+ job=body.job;buttons();await api('/run',body);
+ if(body.job==='workflow'){mode='all';offset=0;$('#search').value=''}
+ if(body.job==='decide')await refresh();await poll()
+ }
+ }catch(err){note(err.message);await poll()}
+});
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.root);note('已复制数据路径')}catch{note('请选中路径复制')}};
+$('#model').onchange=()=>{refresh().catch(e=>note(e.message))};
+$('#reload').onclick=()=>refresh().catch(e=>note(e.message));
+$('#search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{offset=0;list()},200)};
+$('#prev').onclick=()=>{offset=Math.max(0,offset-12);list();window.scrollTo(0,0)};
+$('#next').onclick=()=>{offset+=12;list();window.scrollTo(0,0)};
+window.addEventListener('DOMContentLoaded',()=>{poll();setInterval(poll,1500)});
+</script>
+<template id="empty"><div class="panel empty">
+<svg viewBox="0 0 78 70" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="18" y="9" width="43" height="52" rx="5" transform="rotate(-13 39 35)" fill="#e2f3ed"/><rect x="24" y="10" width="42" height="52" rx="5" fill="#fff"/><circle cx="45" cy="29" r="7"/><path d="M31 49q14-18 28 0"/></svg>
+<h2>放入立绘和模型，点击 Start</h2>
+<p class="muted">支持按干员名直接建目录，也能读取首字母分组，异格与皮肤归到同一干员。</p>
+<div class="help"><p><code>input/阿米娅/精一.png</code></p><p><code>input/阿米娅/近卫升变/精二.png</code></p><p><code>input/能天使/精一.png</code></p><p><code>model/qwen-image-2.1-Q8_0.gguf</code></p></div>
+<p class="muted" style="margin-top:18px">生成的图片在这里显示，只有通过的图片会进入 dataset。</p></div></template>
+</body></html>

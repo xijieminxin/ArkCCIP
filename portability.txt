@@ -1,0 +1,8 @@
+ArkCCIP for Windows x64
+Embedded CPython 3.14.10 amd64  SHA-256 90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159
+numpy==2.5.5
+pillow==13.0.0
+onnxruntime==1.32.0
+flatbuffers==26.12.11
+packaging==26.4
+protobuf==7.37.0
