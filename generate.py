@@ -14,7 +14,7 @@ def ref_priority(ref):
 
 def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2):
     config = read(project.root/"prompts.json") or read(DEFAULT/"prompts.json")
-    keys = ["pose", "outfit", "expression", "view", "background"]
+    keys = ["pose", "background"]
     rows = [config[k] for k in keys]
     if not all(isinstance(v, list) and v and all(isinstance(s,str) and s.strip() for s in v) for v in rows):
         raise ValueError("prompts.json 各字段需要非空文本列表")
@@ -47,12 +47,7 @@ def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2):
             for k, options in zip(keys, rows):
                 combo, idx = divmod(combo, len(options))
                 tags[k] = options[idx]
-            sources = "以<image1>中的角色作为唯一人物身份来源。"
-            for i in range(2, len(refs)+1):
-                sources += f"<image{i}>是同一干员的另一造型，仅供身份细节参考。"
-            prompt = (sources+"保持面部、发型、瞳色、种族特征、标志性配饰、身体比例和原画风格。"
-                      "绘制一张单人全身插画，头顶留出空间。严格保留参考图实际存在的耳朵、角、光环等头部轮廓特征，数量、形状、长度和位置保持一致，无遮挡，不添加原图没有的特征或文字。"
-                      "换穿{outfit}，{pose}，表情{expression}，视角为{view}，背景为{background}。".format(**tags))
+            prompt = "keep the same character. {pose}，背景为{background}。".format(**tags)
             task_id = hashlib.sha256(dump([op, hashes, prompt, seed, original, SIZE, signature]).encode()).hexdigest()[:20]
             tasks.append(dump(dict(id=task_id, character_id=op, prompt=prompt, tags=tags, refs=paths,
                                    sha256=hashes, seed=int(task_id[:8], 16) % (2**31),

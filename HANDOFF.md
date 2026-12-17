@@ -1,6 +1,6 @@
 # ArkCCIP 开发交接｜给下一位 AI 和维护者
 
-更新于 2026-12-15。工作目录为 Windows 的 `D:\QwenImage2.1\ArkCCIP`。先确认自己打开的是这份代码，当前会话默认目录可能在 C 盘。所有相对路径均以项目根目录为基准。日常操作另见 [README.md](README.md)。
+更新于 2026-12-18。请在包含 app.py 的 ArkCCIP 项目根目录操作。所有相对路径均以项目根目录为基准。日常操作另见 [README.md](README.md)。
 
 ## 1. 接手时先做什么
 
@@ -12,7 +12,7 @@
 **用户已明确的产品要求**
 
 - Windows 用户双击 **打开网页.bat**，只通过本地网页操作和监控。保留 Python 工作流、便携运行环境和中文界面。不要改回独立 EXE 入口，也不要要求用户在终端配置环境。
-- 只需要将按干员命名的文件夹放入 input，准备好 model，点 Start 即完成生成、身份审核、标注和入库。允许单干员、不完整图鉴和嵌套皮肤目录。
+- 只需要将按干员命名的文件夹放入 input，配置好 ComfyUI，点 Start 即完成生成、身份审核、标注和入库。允许单干员、不完整图鉴和嵌套皮肤目录。
 - 同一批立绘既是生图参考，也是 CCIP 建库和校准来源。早期提及的 D 盘“新建文件夹 (3)”只代表目录样例，不能写死为输入路径或完整名单。
 - 交付图片统一为 1024 × 1024。保留原图，等比缩放并补边。检测器与特征模型可以使用各自要求的内部张量尺寸。
 
@@ -20,37 +20,47 @@
 
 ### 启动和操作
 
-1. 双击 [打开网页.bat](打开网页.bat)。启动器先确认服务可用，再请求默认浏览器打开。若浏览器未弹出，打开根目录的“监控网页.url”。服务退出后该链接可能过期，重新运行 BAT 即可更新。端口动态分配。
+1. 双击 [打开网页.bat](打开网页.bat)，将显示的本机地址复制到浏览器。关闭提示窗口后服务继续运行。重复双击可查看当前地址。端口在服务重新启动后可能变化。
 2. 放入例如 `input/阿米娅/精一.png`、`input/阿米娅/皮肤/造型.png`。也可以整批用 `input/A/阿米娅/精一.png` 或 `input/#/12F/精一.png`。同批使用一种结构。嵌套形态沿用所属干员标签，若需区分身份，应在建库前拆成独立干员目录。支持 PNG、JPG、JPEG、WEBP、BMP。
 3. 点 **刷新目录**，确认工作目录、干员数、生成组件、CCIP 状态。CCIP 可选 lite（24 轻量）或 b36（B36 标准）。缺权重时展开“下载或校验 CCIP”，点“准备 CCIP”，该步骤可能联网。
-4. 首次建议每位 1 张、参考 1 张、自动选择设备、批次 42。参考数 1–3，标准采样默认 20 步，Turbo 固定 8 步。点 **Start**。生成张数不保证等于入库张数。暂停可能等待当前推理完成。停止后已完成的输出保留。
-5. 等任务结束，按状态筛选，放大对照头部、耳角、瞳色、发型和近似干员。点“确认是 …”或“拒绝”。“撤销人工决定”会恢复算法结论，若算法原先通过，图片仍会留在训练集。先完成本批复核，再开新批次。
+4. 首次建议每位 1 张、参考 1 张、自动选择设备、批次 42。参考数 1–3，默认采样 25 步。点 **Start**。生成张数不保证等于入库张数。暂停可能等待当前推理完成。停止后已完成的输出保留。
+5. 生图期间可在“通过”中逐张点“拒绝并移出数据集”。Console.active_project 与 Project.live_report 在 review_lock 保护下同步改判和后续入库。其余改判请等任务结束，按状态筛选，放大对照头部、耳角、瞳色、发型和近似干员。点“确认是 …”或“拒绝”。“撤销人工决定”会恢复算法结论，若算法原先通过，图片仍会留在训练集。先完成本批复核，再开新批次。
 6. 关闭网页标签页后服务仍在运行。要关服务，先停止任务并等待结束，再点“退出服务”。改过 Python 代码后用此方式退出，重新双击 BAT。
 
-### 模型和设备
+### ComfyUI 与 Noct Q Anime V1
 
-本机 `model/local.json` 内容为 `{"folder":"D:\\QwenImage2.1\\models"}`。这是外部生成权重目录。**仅复制 ArkCCIP 文件夹到新设备可能丢失生图能力。** 推荐整套复制程序，将以下兼容组件放入新设备项目内的 `model/`，或更新 local.json 路径。项目内组件优先，避免不同版本混放。
+ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进程。已在 Windows、ComfyUI 0.47.3 和 NVIDIA GPU 上验证。请先准备能独立运行的 ComfyUI 环境，确保安装目录下有 main.py 和 .venv/Scripts/python.exe。已有的运行实例无需手动连接。
 
-| 组件 | 本机文件名示例 |
+将 `model/local.example.json` 复制为 `model/local.json`，按实际安装位置填写以下两个路径。默认布局为 ArkCCIP/ComfyUI 和其下的 models，使用默认布局时可以省略配置。ArkCCIP/models 单独存放 CCIP 和检测器。
+
+如果 Windows 拒绝枚举 ComfyUI 根目录，且已有与当前环境匹配的独立核心代码副本，可将可选字段 `comfy_core` 设为该副本中 main.py 所在的绝对路径。升级时同步更新副本。迁移时请检查这个路径是否仍有效。
+
+~~~json
+{
+  "comfyui": "D:/AI/ComfyUI",
+  "comfy_models": "D:/AI/ComfyUI/models"
+}
+~~~
+
+| 相对 ComfyUI 模型目录 | 用途 |
 |---|---|
-| 主模型 | qwen-image-2.1-Q8_0.gguf |
-| 文本及视觉编码器 | Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf |
-| 视觉投影 | mmproj-F16.gguf |
-| VAE | qwen_image_2.1_vae_bf16.safetensors |
+| diffusion_models/NoctQA_V1_int8_convrot.safetensors | 二次元微调主模型 |
+| text_encoders/qwen3vl_8b_int8_convrot.safetensors | 编码器 |
+| vae/qwen_image_2.1_vae_bf16.safetensors | VAE |
 
-保留项目内 **models/**（CCIP 与检测器）、**runtime/**（内置 Python 和依赖）、**engine/**（sd-server 及运行库）。单个 GGUF 主文件不足以做图像编辑。设备可选自动、低显存 NVIDIA、CPU。CPU 仍需足够系统内存。换机后先看网页检测结果，组件被识别不代表推理已验证。
+按本机 NoctQ_Anime_V1_workflow.json 采用 Euler、simple、CFG 3、默认 25 步。参考编辑使用 1–3 个 LoadImage，采样潜变量来自 TextEncodeQwenImage21 的第三个输出。固定 1024 方图，不额外加载 LoRA。缺少指定权重时提示错误。设备可选自动、低显存 NVIDIA、CPU。若显存紧张，先关闭其他占用显存的任务。启动问题查看 state/engine.log。
 
 ## 3. 按调用顺序读代码
 
 | 文件与关键入口 | 责任与修改边界 |
 |---|---|
-| [打开网页.bat](打开网页.bat) → [launch_web.py](launch_web.py) | BAT 切换到自身目录，调用内置 Python。ready() 对照 web.json 检查 /status 和首页。launch() 在需要时以隐藏子进程调用 app.serve(launch=False)，等待就绪、写快捷方式并请求打开浏览器。保留 BAT 的 ASCII 和 CRLF。网页监控.pyw 是旧入口。 |
+| [打开网页.bat](打开网页.bat) → [launch_web.py](launch_web.py) | 通过内置 Python 启动或复用本地服务，核验实例和首页后显示本地端口及网址，由用户自行连接。 |
 | [index.html](index.html) ↔ [app.py](app.py) | 单页 HTML、CSS、JS 直接由 Handler 提供。serve() 绑定 127.0.0.1 的动态端口。Console.post() 分派任务、控制与人工决定，Console.info() 汇总状态。改页面字段时同时检查请求参数和后端默认值。 |
 | [workflow.py](workflow.py) | Monitor.execute() 是主流程。依次建库、视情况校准、生成任务，然后通过 stream() 逐张 render → audit → publish → save。Monitor.check() 处理暂停和停止。长循环需要保留检查点。 |
 | [vision.py](vision.py) | weights() 校验资源，standard_png() 统一图片，regions() 取得头部、半身、全身，Engine.extract() 生成特征，differences() 比较距离。改预处理或特征格式时检查 pipeline.REV、缓存键和旧校准失效逻辑。 |
 | [pipeline.py](pipeline.py) | Project.build() 建库，calibrate() 校准，rank() 聚合身份，outcome() 给出结论，audit() 处理去重和复核，decide() 保存人工决定，publish() 同步训练集。涉及标签准确性的核心文件。 |
-| [generate.py](generate.py) 与 [prompts.json](prompts.json) | plan() 选参考、组合提示词并写任务。按目录深度优先，同层按精一、精零、默认、精二排序。配置键 pose、outfit、expression、view、background 均为非空字符串数组。组合无放回抽样，每位上限为组合总数与 1000 的较小值。网页默认值由 workflow 传入，不能只看 plan() 的函数默认值。 |
-| [local_qwen.py](local_qwen.py) | locate() 找权重，LocalQwen.start() 拉起本地 sd-server，infer() 提交 /sdcpp/v1/img_gen 并轮询，render() 检查已有输出和生成记录。上下文结束时关闭推理进程。启动监控网页不会加载生成模型。 |
+| [generate.py](generate.py) 与 [prompts.json](prompts.json) | plan() 选参考、组合提示词并写任务。按目录深度优先，同层按精一、精零、默认、精二排序。固定前缀为 `keep the same character`。配置键 pose、background 均为非空字符串数组。组合无放回抽样，每位上限为组合总数与 1000 的较小值。网页默认值由 workflow 传入，不能只看 plan() 的函数默认值。 |
+| [local_qwen.py](local_qwen.py) | locate() 找权重，LocalQwen.start() 拉起独立 ComfyUI，graph() 构建节点，infer() 提交 /prompt 并轮询 /history/{prompt_id}，render() 检查已有输出和生成记录。上下文结束时关闭推理进程。启动监控网页不会加载生成模型。 |
 
 ### 网页通信约定
 
@@ -88,10 +98,10 @@
 
 | 现象 | 优先检查 |
 |---|---|
-| 双击后没有浏览器 | 先看 BAT 错误窗口、state/startup.log 和 state/web.json。确认 /status 的 instance 一致，再试监控网页.url。根目录 startup-error.log 可能是旧 pyw 的历史错误，核对时间。 |
+| 双击后未显示地址 | 检查 BAT 错误窗口和 state/startup.log。启动器不会自动打开浏览器。 |
 | 提示缺少 numpy 等 | 检查 runtime/python.exe、runtime/python314._pth 和 runtime/vendor 是否完整。优先恢复便携包，避免误用系统 Python。 |
 | 页面显示无干员 | 核对网页工作目录、input 层级、扩展名、跳过报告。只把图片放在 input 根层无法确定干员名。 |
-| 检测到权重但生成失败 | 查看网页运行记录与 state/engine.log，核对四组件路径、版本、引擎 DLL 和可用显存。低显存模式仍失败时检查系统内存。 |
+| 检测到权重但生成失败 | 查看网页运行记录与 state/engine.log，核对三组件路径、版本、引擎 DLL 和可用显存。低显存模式仍失败时检查系统内存。 |
 | 全部待复核或入库数为零 | 查 latest.json 的 reasons、target、top、margin 和对应校准 ready。先抽查参考质量和身份混淆，不要直接放宽阈值。 |
 | 重开后仍显示旧界面或旧代码 | 确认工作目录和实例。任务结束后退出服务，重新启动并刷新浏览器。 |
 
@@ -105,13 +115,13 @@
 ~~~
 
 - --check 仅验证模块导入。另需验证冷启动、重复启动复用、首页和 /status 可读、空闲退出。使用临时项目副本测试启动器，避免向正在运行的用户服务发送退出请求。
-- [test_ark.py](test_ark.py) 使用临时目录和替身网络，覆盖校准、单身份、目录分组、重复拦截、人工改判、导出保护、重试规划和模拟工作流等。2026-12-15 编写本文时复跑 12 项全部通过。此前已验证 BAT 启动和服务复用。本轮文档交接未重跑真实推理、跨设备部署或大规模准确率评测。
+- [test_ark.py](test_ark.py) 使用临时目录和替身网络，覆盖校准、单身份、目录分组、重复拦截、人工改判、导出保护、重试规划和模拟工作流等。2026-12-18 复跑 16 项全部通过。此前已验证 BAT 启动和服务复用。本轮文档交接未重跑真实推理、跨设备部署或大规模准确率评测。
 - 新增测试优先用 Project(临时目录)。若设置 ARK_HOME，应在导入 pipeline 之前设置，并限定在测试子进程。launch_web.py 仍会在脚本所在目录写快捷方式，隔离测试时使用副本。
 - 如用户要求实机端到端验收，使用独立测试目录和小批量样本。验证候选与记录配对、通过项尺寸与摘要、拒绝后清单移除、重复运行不重复入库。记录模型版本、批次、设备和失败原因。
 
 ### 已知维护风险与后续选项
 
-- 引擎签名使用步数、组件文件名及大小等信息。同名同大小替换权重可能误用旧结果。临时规避可换批次，长期可引入缓存过的权重摘要并测试旧记录兼容性。
+- 引擎签名使用步数、组件路径、修改时间、大小和负面提示词等信息。同名同大小替换权重可能误用旧结果。临时规避可换批次，长期可引入缓存过的权重摘要并测试旧记录兼容性。
 - plan(retry=True) 已能生成 retry.jsonl。当前 Monitor.execute() 主流程只消费 tasks.jsonl。要实现网页“一键重试拒绝项”，还需补充任务分派、结果合并、历史追踪和测试。
 - latest 只保留当前批次。若要长期回查，先设计批次快照与人工改判历史。大批量运行前还应评估逐图重写清单和报告的开销。
 - 上述为维护建议。下一位 AI 应按用户新的明确任务选择范围，无需主动改动生产数据或启动模型。

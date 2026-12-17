@@ -9,3 +9,6 @@
 !/requirements.txt
 !/.gitignore
 !/.gitattributes
+!/model/
+/model/*
+!/model/local.example.json

@@ -10,7 +10,7 @@ from local_qwen import LocalQwen
 from vision import weights
 
 NAMES = {"workflow":"运行工作流","models":"校验 CCIP","build":"标准化与建库",
-         "calibrate":"校准","plan":"生成提示词","audit":"身份审核","generate":"本地生图",
+         "calibrate":"校准","plan":"生成提示词","audit":"身份审核","generate":"ComfyUI 生图",
          "save":"数据集入库"}
 
 
@@ -91,7 +91,7 @@ class Monitor:
         cmd = args["job"]
         count = int(args.get("count") or 1)
         seed = int(args.get("seed") or 42)
-        steps = int(args.get("steps") or 20)
+        steps = int(args.get("steps") or 25)
         device = args.get("device","auto")
         def stage(name):
             self.check()
@@ -121,7 +121,7 @@ class Monitor:
             def stream():
                 for index,t in enumerate(jsonlines(project.state/"tasks.jsonl"),1):
                     stage("generate")
-                    self.log(f"请求 {index}/{self.count} · {t['character_id']} · "+t["tags"]["outfit"])
+                    self.log(f"请求 {index}/{self.count} · {t['character_id']} · "+t["tags"]["pose"]+" · "+t["tags"]["background"])
                     dest=engine.render(t)
                     stage("audit")
                     yield t["character_id"],t["output"],dest

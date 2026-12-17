@@ -19,6 +19,7 @@ class Console(Monitor):
     def __init__(self):
         super().__init__()
         self.lock = threading.Lock()
+        self.active_project = None
         self.token = secrets.token_hex(20)
 
     def run(self, project, args):
@@ -31,11 +32,19 @@ class Console(Monitor):
         else:
             self.finish()
         finally:
+            with project.review_lock:
+                project.live_report = None
+                self.active_project = None
             self.lock.release()
 
     def post(self, args):
         if args["job"] in ("pause","resume","stop"):
             self.control(args["job"])
+            return
+        active = self.active_project
+        if args["job"] == "decide" and active is not None:
+            active.decide(args["batch"], int(args["index"]), args["value"], live=True)
+            self.serial += 1
             return
         if not self.lock.acquire(False):
             raise ValueError("已有任务在运行")
@@ -47,6 +56,7 @@ class Console(Monitor):
                 self.serial += 1
             elif args["job"] in ("workflow","models"):
                 self.start(args)
+                self.active_project = project
                 threading.Thread(target=self.run, args=(project,args), daemon=True).start()
                 threaded = True
             else:

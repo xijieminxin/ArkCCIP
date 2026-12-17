@@ -128,6 +128,38 @@ class TestPipeline(unittest.TestCase):
                 self.assertEqual(image.size,(1024,1024))
         self.assertGreater(len(locate(self.root)[2]),0)
 
+    def test_live_rejection(self):
+        from app import Console
+        from pipeline import final_status
+        c=Console()
+        c.active_project=self.p
+        def stream():
+            for name,val in [("甲",11),("乙",201)]:
+                rel=name+"/test.png"
+                yield name,rel,self.file("incoming/"+rel,val)
+                if name=="甲":
+                    from concurrent.futures import ThreadPoolExecutor
+                    self.assertEqual(final_status(self.p.live_report["rows"][0]),"accepted")
+                    with ThreadPoolExecutor(1) as worker:
+                        request=dict(job="decide",batch=self.p.live_report["batch"],index=0,value="rejected")
+                        worker.submit(c.post,request).result(timeout=5)
+        doc=self.p.audit(auto=True,stream=stream(),total=2)
+        self.assertEqual(final_status(read(self.p.report)["rows"][0]),"rejected")
+        self.assertEqual([r["character_id"] for r in jsonlines(self.root/"dataset/labels.jsonl")],["乙"])
+        self.assertTrue((self.root/"incoming/甲/test.png").exists())
+        self.assertTrue(list((self.p.state/"withdrawn").glob("*.png")))
+        self.p.decide(doc["batch"],0,"accepted")
+        self.p.decide(doc["batch"],0,"rejected")
+        self.assertEqual(len(list(jsonlines(self.root/"dataset/labels.jsonl"))),1)
+
+    def test_prompt_scope(self):
+        from local_qwen import NEGATIVE
+        self.assertEqual(NEGATIVE, "low quality, low resolution, blurry, jpeg artifacts, washed-out colors, sloppy lines, messy line art, extra fingers, missing fingers, badly drawn hands, deformed anatomy, 3d render, photograph, photorealistic")
+        plan(self.p, 2, ref_count=3)
+        for task in jsonlines(self.p.state/"tasks.jsonl"):
+            self.assertEqual(set(task["tags"]), {"pose", "background"})
+            self.assertEqual(task["prompt"], "keep the same character. {pose}，背景为{background}。".format(**task["tags"]))
+
     def test_retry_only_rejected(self):
         self.file("incoming/甲/错.png",199)
         self.file("incoming/甲/对.png",11)
@@ -202,6 +234,36 @@ class TestPipeline(unittest.TestCase):
         self.file("flat/W/皮肤/二形态.png",2)
         self.assertEqual([r[0] for r in scan(self.root/"flat",grouped=True)],["W","W"])
 
+
+
+class ComfyTests(unittest.TestCase):
+    def test_noct_graph(self):
+        from local_qwen import FILES, graph
+        files = {k: Path(v) for k,v in FILES.items()}
+        for count in (1,2,3):
+            nodes = graph({"prompt":"anime","seed":123},files,25,["ref.png"]*count)
+            self.assertEqual(nodes["1"]["inputs"]["unet_name"],"NoctQA_V1_int8_convrot.safetensors")
+            self.assertEqual(nodes["5"]["inputs"]["latent_image"],["4",2])
+            self.assertEqual(nodes["5"]["inputs"]["cfg"],3)
+            self.assertEqual(nodes["4"]["inputs"][f"images.image_{count}"],[str(count+10),0])
+
+    def test_no_model_fallback(self):
+        from local_qwen import FILES, overview
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            base=root/"ComfyUI"
+            for name in ["main.py",".venv/Scripts/python.exe",".venv/bin/python"]:
+                path=base/name
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.touch()
+            for rel in FILES.values():
+                path=base/"models"/rel
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.touch()
+            self.assertTrue(overview(root)["ready"])
+            dit=base/"models"/FILES["dit"]
+            dit.rename(dit.with_name("qwen-image-2.1-Q8_0.gguf"))
+            self.assertFalse(overview(root)["ready"])
 
 
 if __name__=="__main__":

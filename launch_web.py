@@ -46,16 +46,8 @@ def launch():
             if child.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError(f"ArkCCIP 启动失败或超时，请查看 {log}")
             time.sleep(.25)
-    print(url, flush=True)
-    shortcut = base / "监控网页.url"
-    try:
-        shortcut.write_text(f"[InternetShortcut]\nURL={url}\n", encoding="ascii")
-    except OSError:
-        traceback.print_exc()
-    try:
-        os.startfile(url)
-    except OSError as exc:
-        raise RuntimeError(f"请在浏览器打开 {url}") from exc
+    print(f"本地端口  {url.split(':')[-1].strip('/')}\n本机地址  {url}", flush=True)
+
 
 if __name__ == "__main__":
     try:

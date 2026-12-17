@@ -3,6 +3,7 @@ from pathlib import Path
 from collections import Counter
 from datetime import datetime
 import csv
+import threading
 import hashlib
 import io
 import json
@@ -216,6 +217,8 @@ class Project:
         self.index = self.state/(model+"-gallery.npz")
         self.fit = self.state/(model+"-calibration.json")
         self.report = self.state/"latest.json"
+        self.review_lock = threading.RLock()
+        self.live_report = None
         self.net = None
 
     def engine(self):
@@ -437,7 +440,9 @@ class Project:
         doc = dict(rows=rows, model=self.model, sig=meta["sig"], auto=auto, rule=rule,
                    validation=val_sig, batch=timestamp())
         if stream is not None:
-            self.save(doc)
+            with self.review_lock:
+                self.save(doc)
+                self.live_report = doc
         tasks = {t["output"]: t for t in jsonlines(self.state/"tasks.jsonl")}
         tasks.update({t["output"]: t for t in jsonlines(self.state/"retry.jsonl")})
         for i, (op, rel, p) in enumerate(entries, 1):
@@ -477,19 +482,26 @@ class Project:
                         row["decision"] = "blocked"
                     if row["decision"] != "blocked" and (rel, h) in manual:
                         row["manual"] = manual[rel, h]
-            rows.append(row)
             seen.add(h)
-            if stream is not None:
-                self.publish(row)
-                self.save(doc)
-                if update:
-                    update(row)
-        self.save(doc)
+            with self.review_lock:
+                rows.append(row)
+                if stream is not None:
+                    self.publish(row)
+                    self.save(doc)
+                    if update:
+                        update(row)
+        with self.review_lock:
+            self.save(doc)
+            self.live_report = None
         self.log(f"审核完成 · {len(rows)} 张，通过 {sum(final_status(r)=='accepted' for r in rows)} 张")
         return doc
 
-    def decide(self, batch, index, value):
-        doc = read(self.report)
+    def decide(self, batch, index, value, *, live=False):
+        with self.review_lock:
+            doc = self.live_report if live else read(self.report)
+            self._decide(doc, batch, index, value)
+
+    def _decide(self, doc, batch, index, value):
         if not doc or batch != doc["batch"] or not (0 <= index < len(doc["rows"])):
             raise ValueError("批次已更新，请刷新页面")
         row = doc["rows"][index]
@@ -497,8 +509,9 @@ class Project:
             raise ValueError("此条记录不能修改")
         if digest(safe_path(self.root/"incoming", row["path"])) != row["sha"]:
             raise ValueError("图片已变化，请重新审核")
-        row["manual"] = value
-        self.publish(row)
+        revised = dict(row, manual=value)
+        self.publish(revised)
+        doc["rows"][index] = revised
         self.save(doc)
 
     def publish(self,row):

@@ -45,9 +45,9 @@ dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}d
 <label>每张参考图数<input type="number" min="1" max="3" value="1" id="refCount"></label>
 </div>
 <details><summary>生成设置 · 1024 × 1024</summary>
-<div class="opt"><label>采样步数<input type="number" min="1" max="80" value="20" id="steps"></label><label>批次编号<input type="number" min="0" value="42" id="seed"></label></div>
+<div class="opt"><label>采样步数<input type="number" min="1" max="80" value="25" id="steps"></label><label>批次编号<input type="number" min="0" value="42" id="seed"></label></div>
 <select id="device" class="full"><option value="auto">自动选择设备</option><option value="low">低显存 · NVIDIA</option><option value="cpu">CPU</option></select>
-<p class="muted">保持批次编号可续跑。更换编号会生成新任务。Turbo 固定 8 步。</p></details>
+<p class="muted">保持批次编号可续跑。更换编号会生成新任务。Noct Q Anime V1 · CFG 3 · Euler / simple。</p></details>
 <button id="run" class="go" data-job="workflow">Start</button>
 <p class="muted">自动校准、生成、逐张审核。通过项直接入库，存疑项留待复核。</p>
 </div>
@@ -55,7 +55,7 @@ dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}d
 <div class="row spread"><h2>工作目录</h2><button class="plain" id="copy">复制路径</button></div>
 <code id="path"></code>
 <div class="row spread"><code>input/</code><span>按干员名放立绘</span></div>
-<div class="row spread"><code>model/</code><span>Qwen-Image 2.1</span></div>
+<div class="row spread"><code>ComfyUI</code><span>Noct Q Anime V1</span></div>
 <div class="row spread"><code>dataset/</code><span>已通过的训练图片</span></div>
 <details id="weightsPanel"><summary>模型文件与检测状态</summary><div id="modelFiles"></div>
 <span id="weights" class="muted"></span>
@@ -97,7 +97,8 @@ async function api(path,body){
  const d=await r.json();if(!r.ok)throw Error(d.error||'请求失败');return d
 }
 function buttons(){
- document.querySelectorAll('[data-job],#model,[data-value],#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
+ document.querySelectorAll('[data-job],#model,#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
+ document.querySelectorAll('[data-value]').forEach(b=>{b.disabled=!!job && (job!=='workflow'||b.dataset.value!=='rejected')});
  $('#run').disabled=!!job||!data.ids||!data.ready||!data.local?.ready;
  $('#pause').disabled=$('#stop').disabled=!job;
 }
@@ -106,7 +107,7 @@ async function refresh(){
  const d=await api('/info?model='+model);if(model!==$('#model').value)return;data=d;
  $('#path').textContent=d.root;$('#dirs').innerHTML='<div class="row spread"><span>立绘 · '+(d.ids||0)+' 位干员</span><b>'+esc(d.inputs.references)+' 张</b></div><div class="row spread"><code>incoming/</code><span>待审 · '+esc(d.inputs.incoming)+'</span></div>';
  $('#weights').textContent=d.ready?'CCIP 已找到':'请准备 CCIP 权重';if(!d.ready)$('#setup').open=true;
- $('#hardware').textContent=!d.local.ready?'缺少 '+d.local.missing.join('、'):!d.ids?'请在 input 中放入干员文件夹':!d.ready?'请准备 CCIP':'已检测到本地模型 · '+(d.local.external?'复用已有组件':'使用 model 文件夹');
+ $('#hardware').textContent=!d.local.ready?'缺少 '+d.local.missing.join('、'):!d.ids?'请在 input 中放入干员文件夹':!d.ready?'请准备 CCIP':'已检测到本地模型 · '+(d.local.external?'ComfyUI · Noct Q Anime V1':'使用 model 文件夹');
  $('#hardware').classList.toggle('ok',d.local.ready&&!!d.ids&&d.ready);
  $('#weightsPanel').open=!d.local.ready||!d.ready;
  $('#modelFiles').innerHTML=Object.entries(d.local.files).map(([k,v])=>'<p><b>'+esc(k)+'</b><br>'+esc(v)+'</p>').join('');
@@ -134,7 +135,7 @@ function card(r,batch){
  if(t)c+='<div class="row"><span class="score">头部 '+num(t.regions.head)+'　半身 '+num(t.regions.upper)+'　全身 '+num(t.regions.full)+'</span><span>领先差值 '+num(r.margin)+'</span></div>';
  c+='<div class="detail">'+(r.top.length?'首位 '+esc(r.top[0].id)+' · ':'')+esc(r.reasons.join(' / ')||'满足自动通过条件')+'</div>';
  if(r.request)c+='<div class="detail">期望属性（未核验） · '+esc(Object.values(r.request).join(' / '))+'</div>';
- if(status!=='blocked')c+='<div class="row" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-value="accepted">确认是 '+esc(r.id)+'</button><button class="reject" data-value="rejected">拒绝</button>'+(r.manual?'<button class="plain" data-value="reset">撤销人工决定</button>':'')+'</div>';
+ if(status!=='blocked')c+='<div class="row" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-value="accepted">确认是 '+esc(r.id)+'</button><button class="reject" data-value="rejected">'+(status==='accepted'?'拒绝并移出数据集':'拒绝')+'</button>'+(r.manual?'<button class="plain" data-value="reset">撤销人工决定</button>':'')+'</div>';
  return c+'</div>'
 }
 async function list(){
@@ -176,7 +177,9 @@ document.addEventListener('click',async e=>{
  const p=b.parentElement;
  const body={model:$('#model').value,job:b.dataset.job||'decide',count:$('#count').value,refCount:$('#refCount').value,device:$('#device').value,steps:$('#steps').value,seed:$('#seed').value,mirror:$('#mirror').checked,index:p.dataset.i,batch:p.dataset.batch,value:b.dataset.value==='reset'?null:b.dataset.value};
 
- job=body.job;buttons();await api('/run',body);
+ if(body.job!=='decide')job=body.job;
+ buttons();b.disabled=true;await api('/run',body);
+ if(body.value==='rejected')note('已拒绝该图，原图保留在 incoming');
  if(body.job==='workflow'){mode='all';offset=0;$('#search').value=''}
  if(body.job==='decide')await refresh();await poll()
  }
@@ -194,6 +197,6 @@ window.addEventListener('DOMContentLoaded',()=>{poll();setInterval(poll,1500)});
 <svg viewBox="0 0 78 70" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="18" y="9" width="43" height="52" rx="5" transform="rotate(-13 39 35)" fill="#e2f3ed"/><rect x="24" y="10" width="42" height="52" rx="5" fill="#fff"/><circle cx="45" cy="29" r="7"/><path d="M31 49q14-18 28 0"/></svg>
 <h2>放入立绘和模型，点击 Start</h2>
 <p class="muted">支持按干员名直接建目录，也能读取首字母分组，异格与皮肤归到同一干员。</p>
-<div class="help"><p><code>input/阿米娅/精一.png</code></p><p><code>input/阿米娅/近卫升变/精二.png</code></p><p><code>input/能天使/精一.png</code></p><p><code>model/qwen-image-2.1-Q8_0.gguf</code></p></div>
+<div class="help"><p><code>input/阿米娅/精一.png</code></p><p><code>input/阿米娅/近卫升变/精二.png</code></p><p><code>input/能天使/精一.png</code></p><p><code>ComfyUI/models/diffusion_models/NoctQA_V1_int8_convrot.safetensors</code></p></div>
 <p class="muted" style="margin-top:18px">生成的图片在这里显示，只有通过的图片会进入 dataset。</p></div></template>
 </body></html>
