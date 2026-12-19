@@ -34,7 +34,40 @@ ArkCCIP/
 
 也支持整套按首字母分组的目录，例如 `input/A/阿米娅/精一.png`、`input/#/12F/精一.png`、`input/D/德克萨斯/缄默德克萨斯/精二.png`。一批使用一种目录结构。字母或 # 分组不作为标签。各干员下的皮肤、升变、异格和形态都使用所属干员名。
 
-### ComfyUI 与 Noct Q Anime V1
+### 8GB 显存 + 32GB 内存（实验）
+
+此选项在 main 分支源码中提供。旧便携包如果没有“硬件配置”，先退出服务，备份项目，再将本版本根目录下的 Python 文件和 index.html 一起更新到便携包。保留原有配置、环境与数据。
+
+在网页选择生图工作流，再选“硬件配置 → NVIDIA 8GB 显存 + 32GB 内存”。先试 Qwen 单阶段，每位生成 1 张。需要精修时选“Qwen 编辑 + Krea 2 精修”，准备两组文件。单独使用 Krea 原图重绘仅需 Krea 组。网页会列出当前需要的文件，点击链接下载到 ComfyUI 的 models 目录下对应子目录，保留原文件名，完成后刷新目录。切回“自动选择设备”可恢复手动选模。
+
+| 阶段 | 子目录 | 下载权重 |
+|---|---|---|
+| qwen | diffusion_models | [NoctQA_V1_int8_convrot.safetensors](https://huggingface.co/Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1/resolve/main/NoctQA_V1_int8_convrot.safetensors) |
+| qwen | text_encoders | [qwen3vl_8b_w4a8.safetensors](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_w4a8.safetensors) |
+| qwen | vae | [qwen_image_2.1_vae_bf16.safetensors](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors) |
+| krea | diffusion_models | [krea2_turbo_anime_int4_w4a4.safetensors](https://civitai.com/api/download/models/3435333?format=SafeTensor&fp=int4&type=Model) |
+| krea | text_encoders | [qwen3vl_4b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_int8_convrot.safetensors) |
+| krea | vae | [qwen_image_vae.safetensors](https://huggingface.co/Comfy-Org/Krea-2/resolve/main/vae/qwen_image_vae.safetensors) |
+| krea | loras | [krea2_style_reference.safetensors](https://huggingface.co/Comfy-Org/Krea-2/resolve/main/loras/krea2_style_reference.safetensors) |
+
+[Krea2-Anime v3.0 文件列表](https://civarchive.com/models/2908999?modelVersionId=3435333) 中选择 INT4 W4A4。下载需要登录 CivitAI，若返回 401 请先在浏览器登录。该文件的 SHA256 为 `2c8b34b8833a5a36d522b4fc8a7b67c25164246903dc3cd19f584cf186def66e`。
+
+预设固定单张参考图，使用 CPU 运行 VAE，关闭动态显存、锁页内存和节点缓存，启用低显存卸载并预留 1 GB 显存。分辨率保持 1024 × 1024。需要支持 W4A8、ConvRot W4A4 和上述启动参数的 ComfyUI 环境。量化可能损失细节，卸载会增加延迟和系统内存开销。尚未在 8GB 显卡和 32GB 内存的设备上实测，文件大小不代表峰值显存。若双阶段内存不足，请切回 Qwen 单阶段。
+
+### Krea 2 Turbo 重绘
+
+需要改变动作和背景时，在“生图工作流”选择“Qwen 编辑 + Krea 2 精修”。Qwen 使用 model/local.json 的 preferred_files，25 步、CFG 3，应用固定负面提示词。ComfyUI 将编辑结果解码，再用 Krea 的 VAE 编码，以 0.10 强度精修。网页模型选择和步数仅用于 Krea 阶段。两阶段会增加耗时。
+
+仅有 Krea 权重时选择“Krea 2 · 原图重绘”，以第一张参考图为底图，重绘强度 0.42，动作和背景变化有限。两种 Krea 模式在审核前自动提亮偏暗成图，正常亮度的图片和参考立绘保持原样。两种模式均使用 1–3 张参考图和风格 LoRA，Krea 默认 8 步、CFG 1、Euler、simple，负面条件置零。角色身份仍需 CCIP 和人工复核。切换流程时请使用新批次编号，避免与旧图冲突。
+
+相对于 ComfyUI 的模型目录，默认文件如下。主模型使用本地 Anime FP8 版本，配套组件可从 [Comfy-Org/Krea-2](https://huggingface.co/Comfy-Org/Krea-2/tree/main) 获取。
+
+- `diffusion_models/krea2_turbo_anime_fp8_e4m3.safetensors`
+- `text_encoders/qwen3vl_4b_fp8_scaled.safetensors`
+- `vae/qwen_image_vae.safetensors`
+- `loras/krea2_style_reference.safetensors`
+
+### Qwen 参考编辑
 
 ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进程。已在 Windows、ComfyUI 0.47.3 和 NVIDIA GPU 上验证。请先准备能独立运行的 ComfyUI 环境，确保安装目录下有 main.py 和 .venv/Scripts/python.exe。已有的运行实例无需手动连接。
 
@@ -49,13 +82,15 @@ ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进�
 }
 ~~~
 
+网页“选择生图模型”按下列目录及子目录列出 .safetensors 文件，不限制型号或文件名。只有一个候选时自动选中。多个候选时可在网页选择，或在 model/local.json 的 preferred_files 对象设置 dit、text、vae，值为各自目录下的相对路径（使用 / 分隔）。下表仅为示例。请自行选择兼容 TextEncodeQwenImage21 的权重，当前加载器不支持 GGUF。
+
 | 相对 ComfyUI 模型目录 | 用途 |
 |---|---|
 | diffusion_models/NoctQA_V1_int8_convrot.safetensors | 二次元微调主模型 |
 | text_encoders/qwen3vl_8b_int8_convrot.safetensors | 编码器 |
 | vae/qwen_image_2.1_vae_bf16.safetensors | VAE |
 
-按本机 NoctQ_Anime_V1_workflow.json 采用 Euler、simple、CFG 3、默认 25 步。参考编辑使用 1–3 个 LoadImage，采样潜变量来自 TextEncodeQwenImage21 的第三个输出。固定 1024 方图，不额外加载 LoRA。缺少指定权重时提示错误。设备可选自动、低显存 NVIDIA、CPU。若显存紧张，先关闭其他占用显存的任务。启动问题查看 state/engine.log。
+按本机 NoctQ_Anime_V1_workflow.json 采用 Euler、simple、CFG 3、默认 25 步。参考编辑使用 1–3 个 LoadImage，采样潜变量来自 TextEncodeQwenImage21 的第三个输出。固定 1024 方图，不额外加载 LoRA。设备可选自动、低显存 NVIDIA、CPU。若显存紧张，先关闭其他占用显存的任务。启动问题查看 state/engine.log。
 
 ## 页面操作
 

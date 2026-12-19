@@ -39,15 +39,18 @@ dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}d
 <div class="panel pad">
 <div class="row spread"><h2>本地工作流</h2><button class="plain" id="reload">刷新目录</button></div>
 <div class="muted" id="dirs"></div>
-<p id="hardware"></p>
+<label>生图工作流<select class="full" id="generator"><option value="qwen">Qwen-Image 2.1 · 参考编辑</option><option value="krea2">Qwen 编辑 + Krea 2 精修</option><option value="direct">Krea 2 · 原图重绘</option></select></label>
+<label>硬件配置<select id="device" class="full"><option value="auto">自动选择设备</option><option value="8g">NVIDIA 8GB 显存 + 32GB 内存 · 实验</option><option value="low">低显存 · NVIDIA</option><option value="cpu">CPU</option></select></label>
+<div id="smallFiles" hidden></div>
+<p class="muted" id="profileHint"></p><p id="hardware"></p>
 <div class="opt">
 <label>每位生成张数<input type="number" min="1" max="1000" value="1" id="count"></label>
 <label>每张参考图数<input type="number" min="1" max="3" value="1" id="refCount"></label>
 </div>
 <details><summary>生成设置 · 1024 × 1024</summary>
 <div class="opt"><label>采样步数<input type="number" min="1" max="80" value="25" id="steps"></label><label>批次编号<input type="number" min="0" value="42" id="seed"></label></div>
-<select id="device" class="full"><option value="auto">自动选择设备</option><option value="low">低显存 · NVIDIA</option><option value="cpu">CPU</option></select>
-<p class="muted">保持批次编号可续跑。更换编号会生成新任务。Noct Q Anime V1 · CFG 3 · Euler / simple。</p></details>
+
+<p class="muted">保持批次编号可续跑。更换编号会生成新任务。Euler / simple。</p></details>
 <button id="run" class="go" data-job="workflow">Start</button>
 <p class="muted">自动校准、生成、逐张审核。通过项直接入库，存疑项留待复核。</p>
 </div>
@@ -55,9 +58,9 @@ dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}d
 <div class="row spread"><h2>工作目录</h2><button class="plain" id="copy">复制路径</button></div>
 <code id="path"></code>
 <div class="row spread"><code>input/</code><span>按干员名放立绘</span></div>
-<div class="row spread"><code>ComfyUI</code><span>Noct Q Anime V1</span></div>
+<div class="row spread"><code>ComfyUI</code><span>参考图编辑</span></div>
 <div class="row spread"><code>dataset/</code><span>已通过的训练图片</span></div>
-<details id="weightsPanel"><summary>模型文件与检测状态</summary><div id="modelFiles"></div>
+<details id="weightsPanel"><summary>选择生图模型</summary><p class="muted">按目录列出 .safetensors 文件。请按工作流选择配套权重。</p><div id="modelFiles"></div>
 <span id="weights" class="muted"></span>
 <details id="setup"><summary>下载或校验 CCIP</summary><label><input type="checkbox" id="mirror"> 使用 hf-mirror.com 镜像</label><button class="full" data-job="models">准备 CCIP</button></details></details>
 </div>
@@ -96,10 +99,100 @@ async function api(path,body){
  const r=await fetch(path,body?{method:'POST',headers:{'X-Ark-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  const d=await r.json();if(!r.ok)throw Error(d.error||'请求失败');return d
 }
+const roles={dit:'主模型',text:'文本编码器',vae:'VAE'};
+const chosen=()=>Object.fromEntries(Object.keys(roles).map(k=>[k,$('#file-'+k)?.value||'']));
+const isKrea=()=>$('#generator').value!=='qwen';
+const compact=()=>$('#device').value==='8g';
+function requiredAssets(d){
+ const mode=$('#generator').value;
+ return d.local.small.assets.filter(a=>mode==='krea2'||a.stage===(mode==='direct'?'krea':'qwen'))
+}
+$('#device').onchange=()=>{
+ if(compact())$('#refCount').value=1;
+ if(data?.local){showFiles(data,true);buttons()}
+};
+function filesReady(){
+ if(compact() && (!data?.local?.small || requiredAssets(data).some(a=>!a.ready)))return false;
+ return data.local?.missing.length===0 && (!isKrea()||data.local.style_ready) && Object.values(chosen()).every(Boolean)
+}
+$('#generator').onchange=()=>{
+ $('#steps').value=isKrea()?8:25;
+ showFiles(data,true);
+ buttons()
+};
+function showFiles(d,reset=false){
+ if(!d.local)return;
+ const panel=$('#smallFiles');
+ panel.hidden=!compact();
+ panel.replaceChildren();
+ if(compact()){
+   panel.textContent='单参考图 · CPU 解码 · 禁用节点缓存。权重放入 ComfyUI/models 对应目录后刷新。';
+   for(const a of requiredAssets(d)){
+     const link=document.createElement('a');
+     link.textContent=(a.ready?'已找到 ':'下载 ')+a.folder+'/'+a.name;
+     link.href=a.url;link.target='_blank';link.rel='noopener noreferrer';
+     link.style.cssText='display:block;overflow-wrap:anywhere;font-size:12px';
+     panel.append(link)
+   }
+   if(isKrea()){
+     const link=document.createElement('a');
+     link.href='https://civarchive.com/models/2908999?modelVersionId=3435333';
+     link.textContent='Krea INT4 版本页 · 下载需登录 CivitAI';
+     link.target='_blank';link.rel='noopener noreferrer';panel.append(link)
+   }
+ }
+ const defaults=compact()?(isKrea()?d.local.small.krea:d.local.small.qwen):(isKrea()?d.local.krea:d.local.files);
+ $('#profileHint').textContent=isKrea()?($('#generator').value==='direct'?'首张原图重绘 0.42 · 动作变化有限':'Qwen 25 步编辑 → Krea 重绘 0.10 · 下方步数仅用于精修'):'CFG 3 · 参考图编辑';
+ const previous=chosen();
+ const area=$('#modelFiles');
+ area.replaceChildren();
+ for(const [k,label] of Object.entries(roles)){
+   const field=document.createElement('label'), sel=document.createElement('select');
+   field.textContent=label;sel.id='file-'+k;sel.className='full';
+   const names=d.local.choices[k].filter(name=>
+     !(isKrea() && k==='vae' && name.split('/').at(-1).toLowerCase()==='qwen_image_2.1_vae_bf16.safetensors')
+   );
+   sel.add(new Option('请选择'+label,''));
+   const quant=k==='dit' && isKrea();
+   const labels=new Map();
+   if(quant){
+     const base=d.local.krea.dit.replace(/\.safetensors$/,'');
+     labels.set(d.local.krea.dit,'原版 FP8 · 12.56 GiB');
+     labels.set(base+'_nvfp4_mlp.safetensors','混合 NVFP4 · 仅前馈层 · 9.11 GiB');
+     labels.set(base+'_nvfp4_blocks.safetensors','混合 NVFP4 · 前馈和注意力层 · 7.61 GiB');
+     field.textContent='主模型及量化档位';
+   }
+   names.forEach(name=>{
+     const opt=new Option(labels.get(name)||name,name);
+     opt.title=name;sel.add(opt)
+   });
+   sel.value=!compact()&&!reset&&names.includes(previous[k])?previous[k]:(names.includes(defaults[k])?defaults[k]:'');
+   sel.onchange=()=>{buttons();hardware(d)};
+   if(k==='vae' && isKrea()) field.title='Krea 2 默认使用 qwen_image_vae.safetensors';
+   field.append(sel);area.append(field);
+   if(quant){
+     const hint=document.createElement('small');
+     hint.textContent='量化可能影响细节。标注为文件大小，实际显存需求随设备变化。';
+     area.append(hint)
+   }
+ }
+ if(isKrea()){
+   const status=document.createElement('p');
+   status.textContent=(d.local.style_ready?'已找到 ':'缺少 ')+d.local.style;
+   area.append(status)
+ }
+ if(!filesReady())$('#weightsPanel').open=true;
+ hardware(d)
+}
+function hardware(d){
+ $('#hardware').textContent=d.local.missing.length?'缺少 '+d.local.missing.join('、'):!filesReady()?(compact()?'请下载缺少的量化组件并刷新目录':'请选择生图模型'):!d.ids?'请在 input 中放入干员文件夹':!d.ready?'请准备 CCIP':'ComfyUI · '+chosen().dit;
+ $('#hardware').classList.toggle('ok',filesReady()&&!!d.ids&&d.ready);
+}
 function buttons(){
- document.querySelectorAll('[data-job],#model,#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
+ document.querySelectorAll('[data-job],#generator,#model,#modelFiles select,#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
+ if(compact())document.querySelectorAll('#refCount,#modelFiles select').forEach(b=>b.disabled=true);
  document.querySelectorAll('[data-value]').forEach(b=>{b.disabled=!!job && (job!=='workflow'||b.dataset.value!=='rejected')});
- $('#run').disabled=!!job||!data.ids||!data.ready||!data.local?.ready;
+ $('#run').disabled=!!job||!data.ids||!data.ready||!filesReady();
  $('#pause').disabled=$('#stop').disabled=!job;
 }
 async function refresh(){
@@ -107,10 +200,7 @@ async function refresh(){
  const d=await api('/info?model='+model);if(model!==$('#model').value)return;data=d;
  $('#path').textContent=d.root;$('#dirs').innerHTML='<div class="row spread"><span>立绘 · '+(d.ids||0)+' 位干员</span><b>'+esc(d.inputs.references)+' 张</b></div><div class="row spread"><code>incoming/</code><span>待审 · '+esc(d.inputs.incoming)+'</span></div>';
  $('#weights').textContent=d.ready?'CCIP 已找到':'请准备 CCIP 权重';if(!d.ready)$('#setup').open=true;
- $('#hardware').textContent=!d.local.ready?'缺少 '+d.local.missing.join('、'):!d.ids?'请在 input 中放入干员文件夹':!d.ready?'请准备 CCIP':'已检测到本地模型 · '+(d.local.external?'ComfyUI · Noct Q Anime V1':'使用 model 文件夹');
- $('#hardware').classList.toggle('ok',d.local.ready&&!!d.ids&&d.ready);
- $('#weightsPanel').open=!d.local.ready||!d.ready;
- $('#modelFiles').innerHTML=Object.entries(d.local.files).map(([k,v])=>'<p><b>'+esc(k)+'</b><br>'+esc(v)+'</p>').join('');
+ showFiles(d);
  $('#totalAccepted').textContent='dataset 累计 '+d.accepted_total+' 张';
  $('#download').hidden=!d.accepted_total;
  $('#indexStats').textContent=d.stale?'立绘目录已变化，请重新建库':d.gallery+' 位干员 · '+d.refs+' 张有效参考';$('#skip').hidden=!d.skipped.length;$('#skipped').innerHTML='共 '+d.skipped.length+' 张，前 8 条<br>'+d.skipped.slice(0,8).map(r=>esc(r.join(' · '))).join('<br>');
@@ -161,7 +251,7 @@ async function poll(){
  $('#strip').classList.toggle('error',!!s.error);
  $('#message').textContent=s.logs.at(-1)||'本地模式 · 参考图和待审图均保存在本机';
  $('#logs').textContent=s.logs.slice().reverse().join('\n')||'尚无任务';
- if(serial!==s.serial || (!job && (!data.ids||!data.local?.ready||!data.ready) && Date.now()-(window.lastCheck||0)>4500)){
+ if(serial!==s.serial || (!job && (!data.ids||!filesReady()||!data.ready) && Date.now()-(window.lastCheck||0)>4500)){
    window.lastCheck=Date.now();await refresh();serial=s.serial
  }buttons()
  }catch(e){$('#message').textContent='连接中断或读取失败 · '+e.message;$('#strip').classList.add('error')}
@@ -177,6 +267,7 @@ document.addEventListener('click',async e=>{
  const p=b.parentElement;
  const body={model:$('#model').value,job:b.dataset.job||'decide',count:$('#count').value,refCount:$('#refCount').value,device:$('#device').value,steps:$('#steps').value,seed:$('#seed').value,mirror:$('#mirror').checked,index:p.dataset.i,batch:p.dataset.batch,value:b.dataset.value==='reset'?null:b.dataset.value};
 
+ if(body.job==='workflow')body.files={...chosen(),workflow:isKrea()?'krea2':'qwen',edit_first:$('#generator').value==='krea2'};
  if(body.job!=='decide')job=body.job;
  buttons();b.disabled=true;await api('/run',body);
  if(body.value==='rejected')note('已拒绝该图，原图保留在 incoming');
@@ -197,6 +288,6 @@ window.addEventListener('DOMContentLoaded',()=>{poll();setInterval(poll,1500)});
 <svg viewBox="0 0 78 70" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="18" y="9" width="43" height="52" rx="5" transform="rotate(-13 39 35)" fill="#e2f3ed"/><rect x="24" y="10" width="42" height="52" rx="5" fill="#fff"/><circle cx="45" cy="29" r="7"/><path d="M31 49q14-18 28 0"/></svg>
 <h2>放入立绘和模型，点击 Start</h2>
 <p class="muted">支持按干员名直接建目录，也能读取首字母分组，异格与皮肤归到同一干员。</p>
-<div class="help"><p><code>input/阿米娅/精一.png</code></p><p><code>input/阿米娅/近卫升变/精二.png</code></p><p><code>input/能天使/精一.png</code></p><p><code>ComfyUI/models/diffusion_models/NoctQA_V1_int8_convrot.safetensors</code></p></div>
+<div class="help"><p><code>input/阿米娅/精一.png</code></p><p><code>input/阿米娅/近卫升变/精二.png</code></p><p><code>input/能天使/精一.png</code></p><p><code>ComfyUI/models/diffusion_models/*.safetensors</code></p></div>
 <p class="muted" style="margin-top:18px">生成的图片在这里显示，只有通过的图片会进入 dataset。</p></div></template>
 </body></html>

@@ -91,7 +91,9 @@ class Monitor:
         cmd = args["job"]
         count = int(args.get("count") or 1)
         seed = int(args.get("seed") or 42)
-        steps = int(args.get("steps") or 25)
+        selected = args.get("files") or {}
+        default_steps = 8 if selected.get("workflow") == "krea2" else 25
+        steps = int(args.get("steps") or default_steps)
         device = args.get("device","auto")
         def stage(name):
             self.check()
@@ -106,7 +108,7 @@ class Monitor:
             raise ValueError("未知任务")
         if not any(scan(project.references,grouped=True)):
             raise ValueError("请把干员文件夹放进 input")
-        with LocalQwen(project,self,steps,device) as engine:
+        with LocalQwen(project,self,steps,device,selected) as engine:
             stage("build")
             meta=project.build()
             ids={x["id"] for x in meta["refs"]}
@@ -117,7 +119,7 @@ class Monitor:
                 self.log("仅一位干员 · 使用 CCIP 默认参考阈值，跳过跨干员校准")
             stage("plan")
             self.count=plan(project,count,seed,signature=engine.signature,
-                            ref_count=int(args.get("refCount",1)))
+                            ref_count=1 if device=="8g" else int(args.get("refCount",1)))
             def stream():
                 for index,t in enumerate(jsonlines(project.state/"tasks.jsonl"),1):
                     stage("generate")

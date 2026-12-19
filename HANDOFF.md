@@ -27,7 +27,7 @@
 5. 生图期间可在“通过”中逐张点“拒绝并移出数据集”。Console.active_project 与 Project.live_report 在 review_lock 保护下同步改判和后续入库。其余改判请等任务结束，按状态筛选，放大对照头部、耳角、瞳色、发型和近似干员。点“确认是 …”或“拒绝”。“撤销人工决定”会恢复算法结论，若算法原先通过，图片仍会留在训练集。先完成本批复核，再开新批次。
 6. 关闭网页标签页后服务仍在运行。要关服务，先停止任务并等待结束，再点“退出服务”。改过 Python 代码后用此方式退出，重新双击 BAT。
 
-### ComfyUI 与 Noct Q Anime V1
+### ComfyUI 模型选择
 
 ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进程。已在 Windows、ComfyUI 0.47.3 和 NVIDIA GPU 上验证。请先准备能独立运行的 ComfyUI 环境，确保安装目录下有 main.py 和 .venv/Scripts/python.exe。已有的运行实例无需手动连接。
 
@@ -42,13 +42,21 @@ ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进�
 }
 ~~~
 
+网页“选择生图模型”按下列目录及子目录列出 .safetensors 文件，不限制型号或文件名。只有一个候选时自动选中。多个候选时可在网页选择，或在 model/local.json 的 preferred_files 对象设置 dit、text、vae，值为各自目录下的相对路径（使用 / 分隔）。下表仅为示例。请自行选择兼容 TextEncodeQwenImage21 的权重，当前加载器不支持 GGUF。
+
 | 相对 ComfyUI 模型目录 | 用途 |
 |---|---|
 | diffusion_models/NoctQA_V1_int8_convrot.safetensors | 二次元微调主模型 |
 | text_encoders/qwen3vl_8b_int8_convrot.safetensors | 编码器 |
 | vae/qwen_image_2.1_vae_bf16.safetensors | VAE |
 
-按本机 NoctQ_Anime_V1_workflow.json 采用 Euler、simple、CFG 3、默认 25 步。参考编辑使用 1–3 个 LoadImage，采样潜变量来自 TextEncodeQwenImage21 的第三个输出。固定 1024 方图，不额外加载 LoRA。缺少指定权重时提示错误。设备可选自动、低显存 NVIDIA、CPU。若显存紧张，先关闭其他占用显存的任务。启动问题查看 state/engine.log。
+按本机 NoctQ_Anime_V1_workflow.json 采用 Euler、simple、CFG 3、默认 25 步。参考编辑使用 1–3 个 LoadImage，采样潜变量来自 TextEncodeQwenImage21 的第三个输出。固定 1024 方图，不额外加载 LoRA。设备可选自动、低显存 NVIDIA、CPU。若显存紧张，先关闭其他占用显存的任务。启动问题查看 state/engine.log。
+
+### 硬件配置与量化
+
+网页 device=8g 使用 local_qwen.py 的 SMALL_QWEN、SMALL_KREA 和 SMALL_FLAGS。small_assets 提供下载清单，后端独立绑定预设，workflow.py 限定一张参考图。安装与测试边界见 README。Krea 双阶段以 Qwen 解码图作为输入，用独立 VAE 再编码，重绘强度 0.10，原图重绘模式使用 0.42。两种 Krea 输出在 CCIP 前调用 vision.lift_dark_scene。
+
+quantize_krea.py 是独立的开发工具，依赖 ComfyUI 解释器、CUDA 和 comfy_kitchen。它从本地 Anime FP8 权重生成混合 NVFP4 副本，仅在配置了 comfy_models 时使用。8GB 预设直接使用作者发布的 INT4，不调用该工具。
 
 ## 3. 按调用顺序读代码
 

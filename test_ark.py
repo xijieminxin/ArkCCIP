@@ -237,18 +237,98 @@ class TestPipeline(unittest.TestCase):
 
 
 class ComfyTests(unittest.TestCase):
+    def test_krea_reference_workflow(self):
+        from local_qwen import KREA, STYLE, FOLDERS, discover, graph
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            models = root/"ComfyUI"/"models"
+            weights = [models/FOLDERS[k]/name for k,name in KREA.items()]
+            for file in [*weights, root/"ComfyUI"/"main.py", root/"ComfyUI"/".venv/Scripts/python.exe",
+                         root/"ComfyUI"/".venv/bin/python"]:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+            selected = {"workflow":"krea2"}
+            self.assertIn(str(models/"loras"/STYLE), discover(root,selected)[2])
+            (models/"loras").mkdir()
+            (models/"loras"/STYLE).touch()
+            _,files,missing,_,base = discover(root,selected)
+            self.assertFalse(missing)
+            for count in (1,2,3):
+                nodes = graph(dict(prompt="keep the same character",seed=7),files,8,["ref.png"]*count,base)
+                self.assertEqual(nodes["2"]["inputs"]["type"],"krea2")
+                self.assertEqual(nodes["4"]["inputs"][f"image{count}"],[str(10+count),0])
+                self.assertEqual(nodes["5"]["inputs"]["cfg"],1)
+                self.assertEqual(nodes["5"]["inputs"]["latent_image"],["15",0])
+                self.assertEqual(nodes["15"]["inputs"]["pixels"],["11",0])
+                self.assertEqual(nodes["5"]["inputs"]["denoise"],0.42)
+                edit = {k:v for k,v in files.items() if k!="style"}
+                dual = graph(dict(prompt="walk",seed=7),files,8,["ref.png"]*count,base,edit)
+                self.assertEqual(dual["15"]["inputs"],dict(pixels=["26",0],vae=["3",0]))
+                self.assertEqual(dual["26"]["inputs"]["vae"],["23",0])
+                self.assertEqual(dual["25"]["inputs"]["latent_image"],["24",2])
+                self.assertEqual(dual["24"]["inputs"][f"images.image_{count}"],[str(10+count),0])
+                self.assertEqual(dual["5"]["inputs"]["denoise"],0.10)
+                self.assertEqual(nodes["8"]["inputs"]["lora_name"],STYLE)
+                self.assertEqual(nodes["10"]["inputs"]["reference_latents_method"],"index_timestep_zero")
+                self.assertEqual(nodes["7"]["inputs"]["images"],["6",0])
+
+    def test_small_profile(self):
+        from local_qwen import LocalQwen, overview, SMALL_QWEN, SMALL_KREA, SMALL_FLAGS
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = SimpleNamespace(root=root)
+            home = root/"ComfyUI"
+            for rel in ("main.py",".venv/Scripts/python.exe",".venv/bin/python"):
+                path = home/rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            assets = overview(root)["small"]["assets"]
+            self.assertEqual(len(assets),7)
+            for item in assets:
+                self.assertFalse(item["ready"])
+                dest = home/"models"/item["folder"]/item["name"]
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.touch()
+            self.assertTrue(all(a["ready"] for a in overview(root)["small"]["assets"]))
+            for mode, edit in (("qwen",False),("krea2",False),("krea2",True)):
+                engine = LocalQwen(project,None,device="8g",selected=dict(workflow=mode,edit_first=edit))
+                expected = SMALL_QWEN if mode=="qwen" else SMALL_KREA
+                for key,name in expected.items():
+                    self.assertEqual(engine.files[key].name,name)
+                self.assertEqual(bool(engine.edit_files),edit)
+                if edit:
+                    self.assertEqual(engine.edit_files["text"].name,SMALL_QWEN["text"])
+            (home/"models/text_encoders"/SMALL_QWEN["text"]).unlink()
+            with self.assertRaises(ValueError):
+                LocalQwen(project,None,device="8g",selected={"workflow":"krea2"})
+            self.assertIn("--lowvram",SMALL_FLAGS)
+
+    def test_render_brightness(self):
+        from vision import lift_dark_scene
+        from PIL import Image
+        normal = Image.new("RGB",(8,8),(150,160,170))
+        self.assertEqual(lift_dark_scene(normal).tobytes(),normal.tobytes())
+        dark = Image.new("RGBA",(8,8),(30,40,50,128))
+        dark.putpixel((0,0),(255,255,255,255))
+        result = lift_dark_scene(dark)
+        self.assertGreater(result.getpixel((1,1))[1],40)
+        self.assertEqual(result.getpixel((0,0)),(255,255,255,255))
+        self.assertEqual(result.getchannel("A").tobytes(),dark.getchannel("A").tobytes())
+
     def test_noct_graph(self):
-        from local_qwen import FILES, graph
-        files = {k: Path(v) for k,v in FILES.items()}
+        from local_qwen import graph, FOLDERS
+        files = {k: Path(k+".safetensors") for k in FOLDERS}
         for count in (1,2,3):
             nodes = graph({"prompt":"anime","seed":123},files,25,["ref.png"]*count)
-            self.assertEqual(nodes["1"]["inputs"]["unet_name"],"NoctQA_V1_int8_convrot.safetensors")
+            self.assertEqual(nodes["1"]["inputs"]["unet_name"],"dit.safetensors")
             self.assertEqual(nodes["5"]["inputs"]["latent_image"],["4",2])
             self.assertEqual(nodes["5"]["inputs"]["cfg"],3)
             self.assertEqual(nodes["4"]["inputs"][f"images.image_{count}"],[str(count+10),0])
 
     def test_no_model_fallback(self):
-        from local_qwen import FILES, overview
+        from local_qwen import FOLDERS, overview, discover, graph
+        FILES={k:v+"/"+k+".safetensors" for k,v in FOLDERS.items()}
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             base=root/"ComfyUI"
@@ -262,6 +342,19 @@ class ComfyTests(unittest.TestCase):
                 path.touch()
             self.assertTrue(overview(root)["ready"])
             dit=base/"models"/FILES["dit"]
+            sub=dit.parent/"其他"
+            sub.mkdir()
+            renamed=sub/"custom.safetensors"
+            dit.rename(renamed)
+            self.assertTrue(overview(root)["ready"])
+            dit.touch()
+            self.assertFalse(overview(root)["ready"])
+            _,files,missing,_,models=discover(root,{"dit":"其他/custom.safetensors"})
+            self.assertFalse(missing)
+            g=graph(dict(prompt="test",seed=1),files,25,["ref.png"],models)
+            self.assertEqual(g["1"]["inputs"]["unet_name"],str(Path("其他/custom.safetensors")))
+            self.assertTrue(discover(root,{"dit":"../outside.safetensors"})[2])
+            renamed.rename(renamed.with_suffix(".part"))
             dit.rename(dit.with_name("qwen-image-2.1-Q8_0.gguf"))
             self.assertFalse(overview(root)["ready"])
 

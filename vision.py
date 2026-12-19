@@ -85,9 +85,26 @@ def standard_image(path):
         return canvas
 
 
-def standard_png(path):
+def lift_dark_scene(image):
+    """Lift underexposed renders while rolling off highlights and keeping alpha."""
+    luminance = np.asarray(image.convert("L"))
+    mean = luminance.mean()
+    if mean >= 112:
+        return image
+    strength = min(1.0, (112 - mean) / 45)
+    black = min(10, np.percentile(luminance, 5) * 0.55) * strength
+    x = np.maximum(0, (np.arange(256) - black) / (255 - black))
+    gain = 1 + strength * min(4.5, 115 / max(mean - black, 1))
+    curve = np.rint(255 * gain * x / (1 + (gain - 1) * x)).astype(int).tolist()
+    return image.point(curve * 3 + (list(range(256)) if image.mode == "RGBA" else []))
+
+
+def standard_png(path, *, brighten=False):
     out = io.BytesIO()
-    standard_image(path).save(out, format="PNG", compress_level=3)
+    image = standard_image(path)
+    if brighten:
+        image = lift_dark_scene(image)
+    image.save(out, format="PNG", compress_level=3)
     return out.getvalue()
 
 
