@@ -12,7 +12,7 @@ def ref_priority(ref):
     return len(p.parts), order.get(p.stem, 4), p.as_posix()
 
 
-def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2):
+def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, retry_index=None, batch=None):
     config = read(project.root/"prompts.json") or read(DEFAULT/"prompts.json")
     keys = ["pose", "background"]
     rows = [config[k] for k in keys]
@@ -30,9 +30,13 @@ def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2):
     jobs = [(op, count, "") for op in groups]
     if retry:
         doc = read(project.report, {})
-        jobs = [(r["id"], 1, r["sha"]) for r in doc.get("rows", []) if final_status(r) == "rejected"]
+        if batch is not None and batch != doc.get("batch"):
+            raise ValueError("批次已更新，请刷新页面")
+        jobs = [(r["id"], 1, r["sha"]) for i,r in enumerate(doc.get("rows", []))
+                if final_status(r)=="rejected" and not r.get("retried_by")
+                and (retry_index is None or retry_index==i)]
         if not jobs:
-            raise ValueError("当前批次没有被拒绝的图片")
+            raise ValueError("当前没有尚未重生成的拒绝图片")
     for index, (op, amount, original) in enumerate(jobs,1):
         project.log(f"规划 {index}/{len(jobs)} · {op}")
         if op not in groups:

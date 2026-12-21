@@ -114,7 +114,7 @@ class TestPipeline(unittest.TestCase):
             def __enter__(stub):return stub
             def __exit__(stub,*a):pass
             def render(stub,t):
-                return self.file("incoming/"+t["output"],11 if t["character_id"]=="甲" else 201)
+                return self.file("incoming/"+t["output"],11 if t["character_id"]=="甲" else 201, int(bool(t["retry_of_sha256"])))
         m=Monitor()
         settings={"model":"lite","job":"workflow","count":1}
         m.start(settings)
@@ -127,6 +127,22 @@ class TestPipeline(unittest.TestCase):
             with Image.open(self.p.root/"dataset"/r["file"]) as image:
                 self.assertEqual(image.size,(1024,1024))
         self.assertGreater(len(locate(self.root)[2]),0)
+
+        report = json.loads(self.p.report.read_text("utf8"))
+        self.p.decide(report["batch"],0,"rejected")
+        retry = dict(settings,retry="one",index=0,batch=report["batch"])
+        with patch("workflow.LocalQwen",LocalStub):
+            Monitor().execute(self.p,retry)
+        updated = json.loads(self.p.report.read_text("utf8"))
+        old, kept, new = updated["rows"]
+        self.assertEqual(old["manual"],"rejected")
+        self.assertEqual(kept,report["rows"][1])
+        self.assertEqual(new["retry_of_sha256"],old["sha"])
+        self.assertEqual(old["retried_by"],new["path"])
+        self.assertEqual(old["id"],new["id"])
+        self.assertNotEqual(old["path"],new["path"])
+        with self.assertRaises(ValueError):
+            plan(self.p,1,retry=True,batch=updated["batch"])
 
     def test_live_rejection(self):
         from app import Console

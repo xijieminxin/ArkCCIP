@@ -71,7 +71,7 @@ class Console(Monitor):
         counts = Counter(final_status(row) for row in doc["rows"])
         files = [FILES[k][1].replace("/", "-") for k in ["head","person",model,model+"_metric"]]
         ready = all((ROOT/"models"/f).is_file() for f in files)
-        result = dict(root=str(ROOT), local=overview(ROOT),
+        result = dict(retry_ready=sum(final_status(r)=="rejected" and not r.get("retried_by") for r in doc["rows"]), root=str(ROOT), local=overview(ROOT),
                       accepted_total=sum(1 for _ in jsonlines(ROOT/"dataset"/"labels.jsonl")), refPath=str(project.references), ready=ready, tasks=(project.state/"tasks.jsonl").exists(),
                       retry=(project.state/"retry.jsonl").exists(), counts=counts, n=len(doc["rows"]),
                       batch=doc.get("batch"), runmodel=doc.get("model"), rule=doc.get("rule"),

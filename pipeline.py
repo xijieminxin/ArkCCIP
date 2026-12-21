@@ -412,7 +412,7 @@ class Project:
         write(self.report, dump(doc))
         write(self.state/"latest.csv", csv_text(doc["rows"]))
 
-    def audit(self, auto=False, stream=None, total=0, update=None):
+    def audit(self, auto=False, stream=None, total=0, update=None, append_retry=False):
         meta, vectors = self.checked_gallery()
         refs = meta["refs"]
         fit = read(self.fit, {})
@@ -436,7 +436,11 @@ class Project:
         blocked = {r["sha"] for r in refs} | held
         blocked.update(h for _, h in validation)
         blocked.update(h for item in meta["source"].values() for h in item[2:])
-        seen, rows = set(), []
+        rows = old.get("rows", []) if append_retry else []
+        if append_retry and old.get("model") != self.model:
+            raise ValueError("请切回原批次使用的 CCIP 模型")
+        parents = {r["sha"]:r for r in rows if final_status(r)=="rejected" and not r.get("retried_by")}
+        seen = {r["sha"] for r in rows}
         doc = dict(rows=rows, model=self.model, sig=meta["sig"], auto=auto, rule=rule,
                    validation=val_sig, batch=timestamp())
         if stream is not None:
@@ -484,6 +488,11 @@ class Project:
                         row["manual"] = manual[rel, h]
             seen.add(h)
             with self.review_lock:
+                if append_retry:
+                    source = task["retry_of_sha256"]
+                    row["retry_of_sha256"] = source
+                    if row["decision"]!="blocked":
+                        parents[source]["retried_by"] = rel
                 rows.append(row)
                 if stream is not None:
                     self.publish(row)

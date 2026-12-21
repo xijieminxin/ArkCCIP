@@ -91,6 +91,7 @@ class Monitor:
         cmd = args["job"]
         count = int(args.get("count") or 1)
         seed = int(args.get("seed") or 42)
+        retry = args.get("retry") in ("one","all")
         selected = args.get("files") or {}
         default_steps = 8 if selected.get("workflow") == "krea2" else 25
         steps = int(args.get("steps") or default_steps)
@@ -118,10 +119,12 @@ class Monitor:
             else:
                 self.log("仅一位干员 · 使用 CCIP 默认参考阈值，跳过跨干员校准")
             stage("plan")
-            self.count=plan(project,count,seed,signature=engine.signature,
+            self.count=plan(project,1 if retry else count,seed,retry=retry,signature=engine.signature,
+                            retry_index=int(args["index"]) if args.get("retry")=="one" else None,
+                            batch=args.get("batch","") if retry else None,
                             ref_count=1 if device=="8g" else int(args.get("refCount",1)))
             def stream():
-                for index,t in enumerate(jsonlines(project.state/"tasks.jsonl"),1):
+                for index,t in enumerate(jsonlines(project.state/("retry.jsonl" if retry else "tasks.jsonl")),1):
                     stage("generate")
                     self.log(f"请求 {index}/{self.count} · {t['character_id']} · "+t["tags"]["pose"]+" · "+t["tags"]["background"])
                     dest=engine.render(t)
@@ -133,6 +136,6 @@ class Monitor:
                 self.stage=NAMES["save"]
                 status={"accepted":"已写入 dataset","review":"待复核","blocked":"已拦截","rejected":"已拒绝"}
                 self.log(row["id"]+" · "+status[final_status(row)])
-            results=project.audit(auto=True,stream=stream(),total=self.count,update=progress)
-            good=sum(final_status(r)=="accepted" for r in results["rows"])
-            self.log(f"完成 {len(results['rows'])} 张 · 通过 {good} 张 · 已同步 dataset")
+            results=project.audit(auto=True,stream=stream(),total=self.count,update=progress,append_retry=retry)
+            good=sum(final_status(r)=="accepted" for r in results["rows"][-self.count:])
+            self.log(f"完成 {self.count} 张 · 通过 {good} 张 · 已同步 dataset")
