@@ -294,6 +294,19 @@ class TestPipeline(unittest.TestCase):
         self.file("incoming/甲/新服饰.png",17)
         self.assertEqual(self.p.audit(True)["rows"][0]["decision"],"accepted")
 
+    def test_mixed_letter_import(self):
+        from generate import ref_priority
+        cases = {"A/阿米娅/精一.png":"阿米娅","阿米娅/精二.png":"阿米娅",
+                 "b/白面鸮/皮肤/形态一.png":"白面鸮","#/12F/默认.png":"12F",
+                 "W/精一.png":"W","W/皮肤/二形态.png":"W","阿/精零.png":"阿"}
+        for i,path in enumerate(cases):
+            self.file("mixed/"+path,i)
+        rows=list(scan(self.root/"mixed",grouped=True))
+        self.assertEqual({rel:op for op,rel,_ in rows},cases)
+        refs=[dict(id=op,path=rel) for op,rel,_ in rows if op=="阿米娅"]
+        self.assertEqual(min(refs,key=ref_priority)["path"],"A/阿米娅/精一.png")
+        self.assertEqual({op for op,_,_ in scan(self.root/"mixed")},{"A","阿米娅","b","#","W","阿"})
+
     def test_empty_folder_and_single_letter(self):
         self.file("flat/W/精一.png",1)
         self.file("flat/W/皮肤/二形态.png",2)
@@ -302,6 +315,31 @@ class TestPipeline(unittest.TestCase):
 
 
 class ComfyTests(unittest.TestCase):
+    @unittest.skipUnless(os.name=="nt","Windows portable layout")
+    def test_moved_install(self):
+        from local_qwen import comfy_paths
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp).resolve()
+            root=base/"中文 路径 (1)"/"ArkCCIP"
+            (root/"model").mkdir(parents=True)
+            cfg=root/"model/local.json"
+            cfg.write_text(json.dumps(dict(comfyui="Z:/old/missing/ComfyUI",
+                                           comfy_models="Z:/old/missing/models")))
+            home=root.parent/"ComfyUI_windows_portable"/"ComfyUI"
+            (home/"models").mkdir(parents=True)
+            (home/"main.py").touch()
+            py=home.parent/"python_embeded/python.exe"
+            py.parent.mkdir()
+            py.touch()
+            self.assertEqual(comfy_paths(root),(home,py,home/"models",[]))
+            cfg.write_text(json.dumps(dict(comfyui="../ComfyUI_windows_portable/ComfyUI")))
+            self.assertEqual(comfy_paths(root)[0],home)
+            py.unlink()
+            (home/".venv/Scripts").mkdir(parents=True)
+            (home/".venv/Scripts/python.exe").touch()
+            (home/".venv/pyvenv.cfg").write_text("home = Z:/missing/python")
+            self.assertIn("comfy_python",comfy_paths(root)[3][0])
+
     def test_krea_reference_workflow(self):
         from local_qwen import KREA, STYLE, FOLDERS, discover, graph
         with tempfile.TemporaryDirectory() as tmp:

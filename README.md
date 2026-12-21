@@ -12,6 +12,12 @@
 
 生图中可以撤销人工决定，点击“插队重新生成”会在当前图完成后按点击顺序优先处理，再继续原队列。等待期间撤销拒绝会跳过该图，已开始的生成不会中断。空闲时在“拒绝”中点击“重新生成此图”，或使用 Start 旁的批量按钮。每个未补图的拒绝项生成一张新图，使用当前生图设置，重新抽取提示词并审核。请保持原批次的 CCIP 型号。旧图保留，已补图的拒绝项不重复加入队列。若新图仍不合适，可拒绝新图继续补图。请在开始下一批前完成操作。
 
+## 换电脑或更换盘符
+
+完整解压 Windows 便携包，确认打开网页.bat 旁边有 runtime/python.exe 和 launch_web.py。源码压缩包没有运行环境。配置文件 model/local.json 的相对路径以 ArkCCIP 根目录为基准。建议把 ComfyUI 与 ArkCCIP 放在同一父目录，使用下文的相对路径示例。默认模型目录为 ComfyUI/models。
+
+支持自动查找 ArkCCIP 内或同级的 ComfyUI 和 ComfyUI_windows_portable/ComfyUI。Windows 便携版使用 ComfyUI 旁的 python_embeded/python.exe。其他布局可设置 comfy_python 指向已安装 ComfyUI 依赖的解释器。迁移时检查 comfy_core、comfy_models 和 comfy_python，删除失效的覆盖项。复制旧 .venv 后若 pyvenv.cfg 指向原电脑，请在目标电脑重建该环境。
+
 ## 从文件夹到数据集
 
 1. 将 Windows x64 便携包完整解压到可写目录。双击 **打开网页.bat**。将窗口显示的本机地址复制到浏览器，关闭提示窗口后服务继续运行，启动时不会自动加载生图模型。
@@ -36,7 +42,7 @@ ArkCCIP/
     labels.jsonl
 ```
 
-也支持整套按首字母分组的目录，例如 `input/A/阿米娅/精一.png`、`input/#/12F/精一.png`、`input/D/德克萨斯/缄默德克萨斯/精二.png`。一批使用一种目录结构。字母或 # 分组不作为标签。各干员下的皮肤、升变、异格和形态都使用所属干员名。
+也支持整套按首字母分组的目录，例如 `input/A/阿米娅/精一.png`、`input/#/12F/精一.png`、`input/D/德克萨斯/缄默德克萨斯/精二.png`。可混放字母分组和平铺干员目录，同名干员合并。字母目录内直接有图片时，该目录会被当作单字母干员（如 W），不要在分组根部放封面。字母或 # 分组不作为标签。各干员下的皮肤、升变、异格和形态都使用所属干员名。
 
 ### 8GB 显存 + 32GB 内存（实验）
 
@@ -81,8 +87,7 @@ ArkCCIP 使用 ComfyUI 的 TextEncodeQwenImage21 节点，按需启动独立进�
 
 ~~~json
 {
-  "comfyui": "D:/AI/ComfyUI",
-  "comfy_models": "D:/AI/ComfyUI/models"
+  "comfyui": "../ComfyUI"
 }
 ~~~
 

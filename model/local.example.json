@@ -1,4 +1,3 @@
 {
-  "comfyui": "D:/AI/ComfyUI",
-  "comfy_models": "D:/AI/ComfyUI/models"
+  "comfyui": "../ComfyUI"
 }

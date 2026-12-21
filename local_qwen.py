@@ -50,17 +50,47 @@ def small_assets(models):
     return dict(qwen=SMALL_QWEN, krea=SMALL_KREA, assets=assets)
 
 
-def core(root, home):
-    config = read(root/"model/local.json", {})
-    return Path(config.get("comfy_core") or home).resolve()
+def comfy_paths(root):
+    root = root.resolve()
+    cfg = read(root/"model/local.json", {})
+    def configured(key, default):
+        value = cfg.get(key)
+        return (root/Path(value).expanduser()).resolve() if value else default
+
+    requested = configured("comfyui",root/"ComfyUI")
+    candidates = [requested]
+    if not requested.is_dir() or not cfg.get("comfyui"):
+        for base in (root, root.parent):
+            candidates.extend([base/"ComfyUI", base/"ComfyUI_windows_portable"/"ComfyUI"])
+    home = next((d for d in candidates if (d/"main.py").is_file() or (d/".venv").is_dir()), requested)
+    core = configured("comfy_core",home)
+    if not (core/"main.py").is_file():
+        core = next((d for d in (root/"ComfyCore",home) if (d/"main.py").is_file()),core)
+    models = configured("comfy_models",home/"models")
+    if not models.is_dir() and (home/"models").is_dir():
+        models = home/"models"
+    venv = home/(".venv/Scripts/python.exe" if os.name=="nt" else ".venv/bin/python")
+    python = configured("comfy_python",venv)
+    embedded = home.parent/"python_embeded/python.exe"
+    if os.name=="nt" and not python.is_file() and embedded.is_file():
+        python = embedded
+    missing = [str(p) for p in (core/"main.py",python) if not p.is_file()]
+    info = home/".venv/pyvenv.cfg"
+    if os.name=="nt" and python==venv and info.is_file():
+        for line in info.read_text("utf8",errors="replace").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip()=="home" and not (Path(value.strip())/"python.exe").is_file():
+                if embedded.is_file():
+                    python = embedded
+                else:
+                    missing.append("ComfyUI 虚拟环境原 Python 已失效，请在本机重建 .venv 或配置 comfy_python · "+value.strip())
+                break
+    return core, python, models, missing
 
 
 def discover(root, selected=None):
     config = read(root/"model/local.json", {})
-    home = Path(config.get("comfyui") or root/"ComfyUI").resolve()
-    models = Path(config.get("comfy_models") or home/"models").resolve()
-    python = home/(".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
-    missing = [str(p) for p in [core(root, home)/"main.py", python] if not p.is_file()]
+    _, python, models, missing = comfy_paths(root)
     files, choices = {}, {}
     krea = (selected or {}).get("workflow") == "krea2"
     defaults = KREA if krea else config.get("preferred_files", {})
@@ -100,7 +130,7 @@ def overview(root):
     python, files, missing, choices, models = discover(root)
     names = {k:p.relative_to(models/FOLDERS[k]).as_posix() for k,p in files.items()}
     return dict(small=small_assets(models), krea=KREA, style=STYLE, style_ready=(models/"loras"/STYLE).is_file(),
-                files={"ComfyUI":str(core(root, python.parents[2])), **names},
+                files={"ComfyUI":str(comfy_paths(root)[0]), **names},
                 choices=choices, missing=missing, ready=not missing and len(files)==3, external=True)
 
 
@@ -169,7 +199,7 @@ class LocalQwen:
         self.krea = "style" in self.files
         if not all(key in self.files for key in FOLDERS):
             raise ValueError("请在网页选择主模型、文本编码器和 VAE")
-        self.home = core(project.root, self.python.parents[2])
+        self.home = comfy_paths(project.root)[0]
         self.steps = max(1,min(80,int(steps)))
         self.device = device
         self.edit_files = {}

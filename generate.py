@@ -9,7 +9,8 @@ from vision import SIZE
 def ref_priority(ref):
     p = Path(ref["path"])
     order = {"精一":0, "精零":1, "默认":2, "精二":3}
-    return len(p.parts), order.get(p.stem, 4), p.as_posix()
+    grouped = len(p.parts)>=3 and p.parts[0]!=ref.get("id") and p.parts[1]==ref.get("id")
+    return len(p.parts)-int(grouped), order.get(p.stem, 4), p.as_posix()
 
 
 def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, retry_index=None, batch=None, priority_row=None):

@@ -66,13 +66,13 @@ def scan(folder, *, grouped=False):
             raise ValueError(f"{p.name} 缺少干员子目录，请放在 {folder.name}/干员ID/ 内")
         safe_path(folder, rel)
         items.append((rel, p))
-    # Detect the whole tree, not individual files: a flat operator named W
-    # can itself contain skin folders.
-    use_letters = grouped and bool(items) and all(
-        len(r.parts) >= 3 and len(r.parts[0]) == 1
-        and r.parts[0].upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ#" for r, _ in items)
+    # A flat operator such as W can have both portraits and skin folders.
+    direct = {rel.parts[0] for rel, _ in items if len(rel.parts)==2}
     for rel, p in items:
-        yield rel.parts[int(use_letters)], rel.as_posix(), p
+        first = rel.parts[0]
+        bucket = (grouped and first not in direct and len(first)==1
+                  and first.upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ#")
+        yield rel.parts[int(bucket)], rel.as_posix(), p
 
 
 def ref_folder(root):
