@@ -67,7 +67,7 @@ quantize_krea.py 是独立的开发工具，依赖 ComfyUI 解释器、CUDA 和 
 | [workflow.py](workflow.py) | Monitor.execute() 是主流程。依次建库、视情况校准、生成任务，然后通过 stream() 逐张 render → audit → publish → save。Monitor.check() 处理暂停和停止。长循环需要保留检查点。 |
 | [vision.py](vision.py) | weights() 校验资源，standard_png() 统一图片，regions() 取得头部、半身、全身，Engine.extract() 生成特征，differences() 比较距离。改预处理或特征格式时检查 pipeline.REV、缓存键和旧校准失效逻辑。 |
 | [pipeline.py](pipeline.py) | Project.build() 建库，calibrate() 校准，rank() 聚合身份，outcome() 给出结论，audit() 处理去重和复核，decide() 保存人工决定，publish() 同步训练集。涉及标签准确性的核心文件。 |
-| [generate.py](generate.py) 与 [prompts.json](prompts.json) | plan() 选参考、组合提示词并写任务。按目录深度优先，同层按精一、精零、默认、精二排序。固定前缀为 `keep the same character`。配置键 pose、background 均为非空字符串数组。组合无放回抽样，每位上限为组合总数与 1000 的较小值。网页默认值由 workflow 传入，不能只看 plan() 的函数默认值。 |
+| [generate.py](generate.py) 与 [prompts.json](prompts.json) | plan() 选参考、组合提示词并写任务。按目录深度优先，同层按精一、精零、默认、精二排序。固定前缀为 `keep the same character`。pose 使用英文动名词短语，background 使用带冠词的英文场景名词短语，均不带句末标点。组合无放回抽样，每位上限为组合总数与 1000 的较小值。网页默认值由 workflow 传入，不能只看 plan() 的函数默认值。 |
 | [local_qwen.py](local_qwen.py) | locate() 找权重，LocalQwen.start() 拉起独立 ComfyUI，graph() 构建节点，infer() 提交 /prompt 并轮询 /history/{prompt_id}，render() 检查已有输出和生成记录。上下文结束时关闭推理进程。启动监控网页不会加载生成模型。 |
 
 ### 网页通信约定

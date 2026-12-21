@@ -158,7 +158,23 @@ class TestPipeline(unittest.TestCase):
         plan(self.p, 2, ref_count=3)
         for task in jsonlines(self.p.state/"tasks.jsonl"):
             self.assertEqual(set(task["tags"]), {"pose", "background"})
-            self.assertEqual(task["prompt"], "keep the same character. {pose}，背景为{background}。".format(**task["tags"]))
+            self.assertEqual(task["prompt"], "keep the same character. Show the character {pose}. The setting is {background}.".format(**task["tags"]))
+
+    def test_english_prompt_sampling(self):
+        path = self.p.state/"tasks.jsonl"
+        plan(self.p, 1000, seed=42)
+        first = path.read_bytes()
+        groups = {}
+        for task in jsonlines(path):
+            self.assertTrue(task["prompt"].isascii())
+            groups.setdefault(task["character_id"], set()).add(task["prompt"])
+        self.assertTrue(groups)
+        for prompts in groups.values():
+            self.assertEqual(len(prompts), 1000)
+        plan(self.p, 1000, seed=42)
+        self.assertEqual(first, path.read_bytes())
+        plan(self.p, 1000, seed=43)
+        self.assertNotEqual(first, path.read_bytes())
 
     def test_retry_only_rejected(self):
         self.file("incoming/甲/错.png",199)

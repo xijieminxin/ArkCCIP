@@ -47,7 +47,7 @@ def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2):
             for k, options in zip(keys, rows):
                 combo, idx = divmod(combo, len(options))
                 tags[k] = options[idx]
-            prompt = "keep the same character. {pose}，背景为{background}。".format(**tags)
+            prompt = "keep the same character. Show the character {pose}. The setting is {background}.".format(**tags)
             task_id = hashlib.sha256(dump([op, hashes, prompt, seed, original, SIZE, signature]).encode()).hexdigest()[:20]
             tasks.append(dump(dict(id=task_id, character_id=op, prompt=prompt, tags=tags, refs=paths,
                                    sha256=hashes, seed=int(task_id[:8], 16) % (2**31),
