@@ -94,6 +94,7 @@ dialog{padding:10px;border:0;border-radius:10px;max-width:96vw;max-height:96vh}d
 const $=s=>document.querySelector(s), key='{{TOKEN}}', labels={all:'全部',review:'待复核',accepted:'通过',rejected:'拒绝',blocked:'已拦截'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const num=n=>n==null?'—':n.toFixed(3);
+let priority=null;
 let stopped=false,data={},offset=0,mode='all',serial=-1,job='',seq=0,toast,timer;
 function note(t){$('#note').textContent=t;$('#note').hidden=false;clearTimeout(toast);toast=setTimeout(()=>$('#note').hidden=true,5500)}
 async function api(path,body){
@@ -192,10 +193,15 @@ function hardware(d){
 function buttons(){
  document.querySelectorAll('[data-job],#generator,#model,#modelFiles select,#count,#seed,#steps,#refCount,#device,#exit').forEach(b=>{b.disabled=!!job});
  if(compact())document.querySelectorAll('#refCount,#modelFiles select').forEach(b=>b.disabled=true);
- document.querySelectorAll('[data-value]').forEach(b=>{b.disabled=!!job && (job!=='workflow'||b.dataset.value!=='rejected')});
+ document.querySelectorAll('[data-value]').forEach(b=>{b.disabled=!!job && job!=='workflow'});
  $('#run').disabled=!!job||!data.ids||!data.ready||!filesReady();
  $('#retryAll').hidden=!data.retry_ready;
- document.querySelectorAll('[data-retry]').forEach(b=>b.disabled=$('#run').disabled);
+ document.querySelectorAll('[data-retry]').forEach(b=>{
+   const one=b.dataset.retry==='one', live=job==='workflow';
+   const queued=live && one && priority?.includes(b.parentElement.dataset.sha);
+   b.disabled=live?!!queued:$('#run').disabled;
+   b.textContent=queued?'已插队':live?(one?'插队重新生成':'拒绝图批量插队'):(one?'重新生成此图':'批量重生成未处理的拒绝图')
+ });
  $('#pause').disabled=$('#stop').disabled=!job;
 }
 async function refresh(){
@@ -228,8 +234,8 @@ function card(r,batch){
  if(t)c+='<div class="row"><span class="score">头部 '+num(t.regions.head)+'　半身 '+num(t.regions.upper)+'　全身 '+num(t.regions.full)+'</span><span>领先差值 '+num(r.margin)+'</span></div>';
  c+='<div class="detail">'+(r.top.length?'首位 '+esc(r.top[0].id)+' · ':'')+esc(r.reasons.join(' / ')||'满足自动通过条件')+'</div>';
  if(r.request)c+='<div class="detail">期望属性（未核验） · '+esc(Object.values(r.request).join(' / '))+'</div>';
- if(status!=='blocked')c+='<div class="row" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-value="accepted">确认是 '+esc(r.id)+'</button><button class="reject" data-value="rejected">'+(status==='accepted'?'拒绝并移出数据集':'拒绝')+'</button>'+(r.manual?'<button class="plain" data-value="reset">撤销人工决定</button>':'')+'</div>';
- if(status==='rejected')c+=r.retried_by?'<small>已重新生成</small>':'<div data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-job="workflow" data-retry="one">重新生成此图</button></div>';
+ if(status!=='blocked')c+='<div class="row" data-sha="'+esc(r.sha)+'" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-value="accepted">确认是 '+esc(r.id)+'</button><button class="reject" data-value="rejected">'+(status==='accepted'?'拒绝并移出数据集':'拒绝')+'</button>'+(r.manual?'<button class="plain" data-value="reset">撤销人工决定</button>':'')+'</div>';
+ if(status==='rejected')c+=r.retried_by?'<small>已重新生成</small>':'<div data-sha="'+esc(r.sha)+'" data-i="'+r.index+'" data-batch="'+esc(batch)+'"><button class="go" data-job="workflow" data-retry="one">重新生成此图</button></div>';
  if(r.retry_of_sha256)c+='<small>重新生成的图片</small>';
  return c+'</div>'
 }
@@ -245,7 +251,7 @@ async function list(){
 async function poll(){
  try{
  if(stopped)return;
- const s=await api('/status');job=s.job;
+ const s=await api('/status');job=s.job;priority=s.priority;
  if(job)$('#model').value=s.model;
  $('#pause').dataset.control=s.paused?'resume':'pause';$('#pause').textContent=s.paused?'继续':'暂停';
  $('#stage').textContent=job?(s.stopping?'正在停止':s.paused?'已请求暂停':s.stage):(s.error?'已中断':s.stopping?'已停止':s.finished?'已完成':'待机');
@@ -273,6 +279,12 @@ document.addEventListener('click',async e=>{
  const body={model:$('#model').value,job:b.dataset.job||'decide',count:$('#count').value,refCount:$('#refCount').value,device:$('#device').value,steps:$('#steps').value,seed:$('#seed').value,mirror:$('#mirror').checked,index:p.dataset.i,batch:p.dataset.batch,value:b.dataset.value==='reset'?null:b.dataset.value};
 
  if(b.dataset.retry){if(data.retry_ready===undefined)return note('请在当前任务结束后退出服务并重新启动 BAT');body.retry=b.dataset.retry;body.batch=p.dataset.batch||data.batch}
+ if(body.retry && job==='workflow'){
+   if(!priority)return note('当前运行的是旧版服务。请等任务结束后退出并双击 BAT 启用插队');
+   b.disabled=true;
+   await api('/run',{...body,job:'priority'});
+   note('已加入优先队列，当前图完成后处理');await poll();return
+ }
  if(body.job==='workflow')body.files={...chosen(),workflow:isKrea()?'krea2':'qwen',edit_first:$('#generator').value==='krea2'};
  if(body.job!=='decide')job=body.job;
  buttons();b.disabled=true;await api('/run',body);

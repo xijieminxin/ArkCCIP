@@ -20,6 +20,8 @@ class Stopped(Exception):
 
 class Monitor:
     def __init__(self):
+        self.priority = {}
+        self.accept_priority = False
         self.events = deque(maxlen=60)
         self.job = ""
         self.error = ""
@@ -50,7 +52,29 @@ class Monitor:
         if self.cancel.is_set():
             raise Stopped()
 
+    def enqueue(self, project, args):
+        with project.review_lock:
+            doc = project.live_report
+            if not self.accept_priority or not doc or doc["batch"] != args.get("batch"):
+                raise ValueError("队列已结束或批次已更新，请刷新后重试")
+            target = int(args["index"]) if args.get("retry")=="one" else None
+            added = 0
+            for i,row in enumerate(doc["rows"]):
+                if target is not None and target!=i:
+                    continue
+                if final_status(row)!="rejected" or row.get("retried_by") or row["sha"] in self.priority:
+                    continue
+                self.priority[row["sha"]] = i
+                added += 1
+            if not added:
+                raise ValueError("已排队或没有可重生成的拒绝图")
+            self.count += added
+            self.serial += 1
+            self.events.append(f"已插队 {added} 张，当前图片完成后优先生成")
+
     def start(self, args):
+        self.priority.clear()
+        self.accept_priority = False
         self.model = args["model"]
         self.done = self.count = 0
         self.cancel.clear()
@@ -71,12 +95,14 @@ class Monitor:
         self.events.append(message)
 
     def status(self):
-        return dict(job=self.job, stage=self.stage, logs=list(self.events), serial=self.serial,
+        return dict(priority=list(self.priority),job=self.job, stage=self.stage, logs=list(self.events), serial=self.serial,
                     error=self.error, paused=not self.gate.is_set(), stopping=self.cancel.is_set(),
                     current=self.current,total=self.total,done=self.done,count=self.count, finished=self.finished, model=self.model,
                     elapsed=int(time.monotonic()-self.started if self.job else self.duration))
 
     def finish(self, error="", stopped=False):
+        self.accept_priority = False
+        self.priority.clear()
         self.duration = time.monotonic()-self.started
         self.error = error
         self.finished = not error and not stopped
@@ -123,13 +149,39 @@ class Monitor:
                             retry_index=int(args["index"]) if args.get("retry")=="one" else None,
                             batch=args.get("batch","") if retry else None,
                             ref_count=1 if device=="8g" else int(args.get("refCount",1)))
+            normal = deque(jsonlines(project.state/("retry.jsonl" if retry else "tasks.jsonl")))
+            self.accept_priority = True
             def stream():
-                for index,t in enumerate(jsonlines(project.state/("retry.jsonl" if retry else "tasks.jsonl")),1):
+                while True:
+                    self.check()
+                    source = None
+                    with project.review_lock:
+                        if self.priority:
+                            source = next(iter(self.priority))
+                            pos = self.priority[source]
+                            row = project.live_report["rows"][pos]
+                            if final_status(row)!="rejected" or row.get("retried_by"):
+                                del self.priority[source]
+                                self.count -= 1
+                                continue
+                        elif normal:
+                            t = normal.popleft()
+                        else:
+                            self.accept_priority = False
+                            return
+                    if source:
+                        t = plan(project,1,seed,signature=engine.signature,
+                             ref_count=1 if device=="8g" else int(args.get("refCount",1)),
+                             priority_row=row)
+                    index = self.done+1
                     stage("generate")
                     self.log(f"请求 {index}/{self.count} · {t['character_id']} · "+t["tags"]["pose"]+" · "+t["tags"]["background"])
                     dest=engine.render(t)
                     stage("audit")
-                    yield t["character_id"],t["output"],dest
+                    yield t["character_id"],t["output"],dest,t
+                    if source:
+                        with project.review_lock:
+                            self.priority.pop(source,None)
             def progress(row):
                 self.done+=1
                 self.serial+=1

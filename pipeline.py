@@ -439,7 +439,6 @@ class Project:
         rows = old.get("rows", []) if append_retry else []
         if append_retry and old.get("model") != self.model:
             raise ValueError("请切回原批次使用的 CCIP 模型")
-        parents = {r["sha"]:r for r in rows if final_status(r)=="rejected" and not r.get("retried_by")}
         seen = {r["sha"] for r in rows}
         doc = dict(rows=rows, model=self.model, sig=meta["sig"], auto=auto, rule=rule,
                    validation=val_sig, batch=timestamp())
@@ -449,11 +448,11 @@ class Project:
                 self.live_report = doc
         tasks = {t["output"]: t for t in jsonlines(self.state/"tasks.jsonl")}
         tasks.update({t["output"]: t for t in jsonlines(self.state/"retry.jsonl")})
-        for i, (op, rel, p) in enumerate(entries, 1):
+        for i, (op, rel, p, *extra) in enumerate(entries, 1):
             self.log(f"审核 {i}/{total or len(entries)} · {rel}")
             h = digest(p)
             row = dict(id=op, path=rel, sha=h, top=[], decision="blocked", reasons=[])
-            task = tasks.get(rel)
+            task = extra[0] if extra else tasks.get(rel)
             if len(Path(rel).stem) == 20:
                 saved = read(self.state/"generated"/(Path(rel).stem+".json"), {})
                 if saved.get("sha256") == h:
@@ -488,11 +487,11 @@ class Project:
                         row["manual"] = manual[rel, h]
             seen.add(h)
             with self.review_lock:
-                if append_retry:
+                if extra and task.get("retry_of_sha256"):
                     source = task["retry_of_sha256"]
                     row["retry_of_sha256"] = source
                     if row["decision"]!="blocked":
-                        parents[source]["retried_by"] = rel
+                        next(r for r in rows if r["sha"]==source)["retried_by"] = rel
                 rows.append(row)
                 if stream is not None:
                     self.publish(row)

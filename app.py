@@ -42,6 +42,9 @@ class Console(Monitor):
             self.control(args["job"])
             return
         active = self.active_project
+        if args["job"] == "priority" and active is not None:
+            self.enqueue(active,args)
+            return
         if args["job"] == "decide" and active is not None:
             active.decide(args["batch"], int(args["index"]), args["value"], live=True)
             self.serial += 1

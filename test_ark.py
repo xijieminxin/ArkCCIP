@@ -144,6 +144,39 @@ class TestPipeline(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan(self.p,1,retry=True,batch=updated["batch"])
 
+    def test_priority_during_render(self):
+        from app import Console
+        monitor=Console()
+        settings=dict(job="workflow",model="lite",count=2)
+        monitor.start(settings)
+        monitor.active_project=self.p
+        order=[]
+        class Engine:
+            signature="priority-test"
+            def render(stub,t):
+                order.append(t)
+                if len(order)==2:
+                    batch=self.p.live_report["batch"]
+                    request=dict(job="decide",batch=batch,index=0,value="rejected")
+                    monitor.post(request)
+                    priority=dict(job="priority",batch=batch,index=0,retry="one")
+                    monitor.post(priority)
+                    with self.assertRaises(ValueError):
+                        monitor.post(priority)
+                    monitor.post(dict(request,value=None))
+                    self.assertIsNone(self.p.live_report["rows"][0]["manual"])
+                    monitor.post(request)
+                return self.file("incoming/"+t["output"],11,len(order))
+        with patch("workflow.LocalQwen") as loader:
+            loader.return_value.__enter__.return_value=Engine()
+            monitor.execute(self.p,settings)
+        rows=read(self.p.report)["rows"]
+        self.assertEqual(len(order),5)
+        self.assertEqual(order[2]["retry_of_sha256"],rows[0]["sha"])
+        self.assertEqual(rows[0]["retried_by"],rows[2]["path"])
+        self.assertFalse(order[3]["retry_of_sha256"])
+        self.assertEqual(monitor.done,monitor.count)
+
     def test_live_rejection(self):
         from app import Console
         from pipeline import final_status

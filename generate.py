@@ -12,7 +12,7 @@ def ref_priority(ref):
     return len(p.parts), order.get(p.stem, 4), p.as_posix()
 
 
-def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, retry_index=None, batch=None):
+def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, retry_index=None, batch=None, priority_row=None):
     config = read(project.root/"prompts.json") or read(DEFAULT/"prompts.json")
     keys = ["pose", "background"]
     rows = [config[k] for k in keys]
@@ -28,7 +28,9 @@ def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, 
         groups.setdefault(ref["id"], []).append(ref)
     tasks = []
     jobs = [(op, count, "") for op in groups]
-    if retry:
+    if priority_row is not None:
+        jobs = [(priority_row["id"], 1, priority_row["sha"])]
+    elif retry:
         doc = read(project.report, {})
         if batch is not None and batch != doc.get("batch"):
             raise ValueError("批次已更新，请刷新页面")
@@ -56,6 +58,9 @@ def plan(project, count=12, seed=42, retry=False, *, signature="", ref_count=2, 
             tasks.append(dump(dict(id=task_id, character_id=op, prompt=prompt, tags=tags, refs=paths,
                                    sha256=hashes, seed=int(task_id[:8], 16) % (2**31),
                                    width=SIZE, height=SIZE, output=f"{op}/{task_id}.png", retry_of_sha256=original or None)))
+    if priority_row is not None:
+        import json
+        return json.loads(tasks[0])
     filename = "retry.jsonl" if retry else "tasks.jsonl"
     write(project.state/filename, "\n".join(tasks)+"\n")
     project.log(f"已写入 {len(tasks)} 项 · state/{filename}，仅生成文本")
